@@ -3,11 +3,19 @@ import { IconFlag } from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import type { ReactNode, RefObject } from "react";
 import { currentShowCommentsAtom, moveNotationTypeAtom } from "@/state/atoms";
-import { ANNOTATION_INFO, type Annotation, addPieceSymbol } from "@/utils/annotation";
+import {
+  ANNOTATION_INFO,
+  type Annotation,
+  addPieceSymbol,
+  isBasicAnnotation,
+} from "@/utils/annotation";
+import type { MoveClass } from "@/utils/moveClass";
+import MoveClassIcon from "./MoveClassIcon";
 import classes from "./MoveCell.module.css";
 
 interface MoveCellProps {
   annotations: Annotation[];
+  moveClass?: MoveClass | null;
   isStart: boolean;
   isCurrentVariation: boolean;
   move: string;
@@ -22,6 +30,11 @@ function MoveCell({ ref, ...props }: MoveCellProps) {
   const [moveNotationType] = useAtom(moveNotationTypeAtom);
   const [showComments] = useAtom(currentShowCommentsAtom);
   const visualAnnotation = showComments ? props.annotations[0] : "";
+
+  // The label icon already shows !! ! ?! ? ??, so only the other symbols stay as text.
+  const shownAnnotations = props.moveClass
+    ? props.annotations.filter((a) => !isBasicAnnotation(a) || a === "!?")
+    : props.annotations;
 
   const color = ANNOTATION_INFO[visualAnnotation]?.color || "gray";
   const theme = useMantineTheme();
@@ -67,7 +80,12 @@ function MoveCell({ ref, ...props }: MoveCellProps) {
       <Box component="span" className={classes.moveText}>
         {props.isStart && <IconFlag style={{ marginRight: 5 }} size="0.875rem" />}
         {moveNotationType === "symbols" ? addPieceSymbol(props.move) : props.move}
-        {showComments ? props.annotations.join("") : ""}
+        {showComments ? shownAnnotations.join("") : ""}
+        {showComments && props.moveClass && (
+          <span style={{ display: "inline-flex", marginLeft: 4 }}>
+            <MoveClassIcon moveClass={props.moveClass} size={14} />
+          </span>
+        )}
       </Box>
       {props.rightAccessory && (
         <Box component="span" className={classes.rightAccessory}>

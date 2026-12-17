@@ -1,4 +1,5 @@
 import type { DrawShape } from "@lichess-org/chessground/draw";
+import type { MoveClass } from "./moveClass";
 import type { Move } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import type { Outcome, Score } from "@/bindings";
@@ -27,6 +28,8 @@ export interface TreeNode {
     clock?: number;
     elapsedTime?: number;
     unknownNags?: number[];
+    // Game-review label set by the analysis report (Best, Blunder, Book, ...).
+    moveClass?: MoveClass;
     // Raw PGN comments before the first move of this variation.
     startingComments?: string[];
 }

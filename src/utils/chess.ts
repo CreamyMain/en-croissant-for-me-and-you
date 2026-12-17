@@ -13,6 +13,7 @@ import {
 import { type Chess, normalizeMove } from "chessops/chess";
 import { INITIAL_FEN, makeFen, parseFen } from "chessops/fen";
 import { isPawns, parseComment } from "chessops/pgn";
+import { extractMoveClass, getMoveClass, MOVE_CLASSES, type MoveClass } from "./moveClass";
 import { makeSan, parseSan } from "chessops/san";
 import { commands, type Outcome, type Score, type Token } from "@/bindings";
 import { ANNOTATION_INFO, isBasicAnnotation, NAG_INFO } from "./annotation";
@@ -108,6 +109,9 @@ export function getMoveText(
             }
             if (tree.clock !== undefined) {
                 content += `[%clk ${makeClk(tree.clock)}] `;
+            }
+            if (tree.moveClass !== undefined) {
+                content += `[%class ${tree.moveClass}] `;
             }
         }
 
@@ -396,7 +400,9 @@ export function innerParsePGN(
         const token = tokens[i];
 
         if (token.type === "Comment") {
-            const comment = parseComment(token.value);
+            const { moveClass, rest } = extractMoveClass(token.value);
+            if (moveClass) root.moveClass = moveClass;
+            const comment = parseComment(rest);
 
             if (comment.evaluation) {
                 root.depth = comment.evaluation.depth ?? null;
@@ -611,6 +617,11 @@ export function getGameStats(root: TreeNode) {
         "!?": 0,
     };
 
+    const emptyClassCounts = () =>
+        Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as Record<MoveClass, number>;
+    const whiteClasses = emptyClassCounts();
+    const blackClasses = emptyClassCounts();
+
     let totalMoves = 0;
     let evaluatedMoves = 0;
     const initial = root.score ?? (root.fen === INITIAL_FEN ? INITIAL_SCORE : null);
@@ -634,6 +645,10 @@ export function getGameStats(root: TreeNode) {
                     blackAnnotations[annotation]++;
                 }
             }
+        }
+        const moveClass = getMoveClass(node);
+        if (moveClass) {
+            (node.halfMoves % 2 === 1 ? whiteClasses : blackClasses)[moveClass]++;
         }
         const color = node.halfMoves % 2 === 1 ? "white" : "black";
         totalMoves++;
@@ -659,6 +674,8 @@ export function getGameStats(root: TreeNode) {
         blackAccuracy,
         whiteAnnotations,
         blackAnnotations,
+        whiteClasses,
+        blackClasses,
     };
 }
 

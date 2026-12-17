@@ -548,6 +548,8 @@ test("should handle addAnalysis", () => {
             children: [
                 {
                     ...treeE4D5().root.children[0],
+                    // e4 was the engine's first choice.
+                    moveClass: "best",
                     score: {
                         value: {
                             type: "cp",
@@ -588,4 +590,31 @@ test("should handle promoteVariation", () => {
             ],
         },
     });
+});
+
+test("addAnalysis labels a checkmating last move as Best", () => {
+    store.setState(defaultTree());
+    store.getState().makeMoves({ payload: ["f3", "e5", "g4", "Qh4#"], mainline: true });
+
+    const best = (san: string) => ({
+        best: [
+            {
+                depth: 1,
+                multipv: 1,
+                nodes: 1,
+                score: { value: { type: "cp" as const, value: 0 }, wdl: null },
+                nps: 1000,
+                sanMoves: [san],
+                uciMoves: [],
+            },
+        ],
+        novelty: false,
+        is_sacrifice: false,
+    });
+    // Like the real engine, there is no entry for the finished position.
+    store.getState().addAnalysis([best("f3"), best("e5"), best("g4"), best("Qh4#")]);
+
+    const mate = store.getState().root.children[0].children[0].children[0].children[0];
+    expect(mate.san).toBe("Qh4#");
+    expect(mate.moveClass).toBe("best");
 });

@@ -21,6 +21,7 @@ import type { Annotation } from "@/utils/annotation";
 import { hasMorePriority, stripClock } from "@/utils/chess";
 import { getTabFile } from "@/utils/tabs";
 import { type TreeNode, treeIterator } from "@/utils/treeReducer";
+import type { MoveClass } from "@/utils/moveClass";
 import MoveCell from "./MoveCell";
 import { TreeStateContext } from "./TreeStateContext";
 
@@ -136,6 +137,7 @@ function CompleteMoveCell({
   fen,
   comment,
   annotations,
+  moveClass,
   showComments,
   first,
   targetRef,
@@ -145,6 +147,7 @@ function CompleteMoveCell({
   halfMoves: number;
   comment: string;
   annotations: Annotation[];
+  moveClass?: MoveClass | null;
   showComments: boolean;
   move?: string | null;
   fen?: string;
@@ -177,6 +180,7 @@ function CompleteMoveCell({
       ref={ref as RefObject<HTMLButtonElement>}
       move={move!}
       annotations={annotations}
+      moveClass={moveClass}
       isStart={isStart}
       isCurrentVariation={isCurrentVariation}
       onClick={() => goToMove(movePath)}
@@ -236,6 +240,7 @@ export default memo(CompleteMoveCell, (prev, next) => {
     prev.fen === next.fen &&
     prev.comment === next.comment &&
     equal(prev.annotations, next.annotations) &&
+    prev.moveClass === next.moveClass &&
     prev.showComments === next.showComments &&
     prev.first === next.first &&
     equal(prev.movePath, next.movePath) &&
