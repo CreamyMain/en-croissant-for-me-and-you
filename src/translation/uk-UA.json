@@ -659,8 +659,6 @@
     "Settings.Repertoire.Standard": "",
     "Settings.ScrollThroughMoves": "Прокрутка ходів",
     "Settings.ScrollThroughMoves.Desc": "Увімкнути або вимкнути прокрутку ходів на дошці",
-    "Settings.SnapArrows": "Закріпити стрілки",
-    "Settings.SnapArrows.Desc": "Закріпити стрілки на допустимі ходи",
     "Settings.Sound": "Звук",
     "Settings.Sound.Collection": "Колекція звуків",
     "Settings.Sound.Collection.Desc": "Використовувана колекція звуків",

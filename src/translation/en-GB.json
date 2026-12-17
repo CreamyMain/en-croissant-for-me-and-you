@@ -655,8 +655,6 @@
     "Settings.Repertoire.Standard": "",
     "Settings.ScrollThroughMoves": "Scroll Through Moves",
     "Settings.ScrollThroughMoves.Desc": "Enable or disable scrolling through moves on the chessboard",
-    "Settings.SnapArrows": "Snap Arrows",
-    "Settings.SnapArrows.Desc": "Snap arrows to valid moves",
     "Settings.Sound": "Sound",
     "Settings.Sound.Collection": "Sound collection",
     "Settings.Sound.Collection.Desc": "Collection of sounds used",

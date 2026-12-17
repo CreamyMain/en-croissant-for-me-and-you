@@ -703,8 +703,6 @@
     "Settings.Repertoire.Standard": "Standard",
     "Settings.ScrollThroughMoves": "Défilement des coups",
     "Settings.ScrollThroughMoves.Desc": "Active ou désactive le défilement des coups sur l'échiquier",
-    "Settings.SnapArrows": "Flèches magnétiques",
-    "Settings.SnapArrows.Desc": "Les flèches s'arrêtent sur les coups valides",
     "Settings.Sound": "Son",
     "Settings.Sound.Collection": "Collection de sons",
     "Settings.Sound.Collection.Desc": "Collection de sons utilisés",

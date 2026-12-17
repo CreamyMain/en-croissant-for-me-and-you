@@ -641,8 +641,6 @@
     "Settings.Repertoire.Standard": "",
     "Settings.ScrollThroughMoves": "Bla gjennom trekk",
     "Settings.ScrollThroughMoves.Desc": "Slå av eller på muligheten til å bla gjennom trekk på brettet",
-    "Settings.SnapArrows": "Lås piler",
-    "Settings.SnapArrows.Desc": "Lås piller til lovelige trekk",
     "Settings.Sound": "Lyd",
     "Settings.Sound.Collection": "Lyd",
     "Settings.Sound.Collection.Desc": "Velg mellom flere lydprofiler",

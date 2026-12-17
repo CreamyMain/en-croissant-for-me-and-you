@@ -687,8 +687,6 @@
     "Settings.Repertoire.Standard": "표준",
     "Settings.ScrollThroughMoves": "스크롤로 수 이동",
     "Settings.ScrollThroughMoves.Desc": "체스판에서 스크롤하여 수를 이동합니다",
-    "Settings.SnapArrows": "화살표 맞추기",
-    "Settings.SnapArrows.Desc": "화살표를 유효한 수에 맞춥니다",
     "Settings.Sound": "소리",
     "Settings.Sound.Collection": "소리 모음",
     "Settings.Sound.Collection.Desc": "사용할 소리 모음",

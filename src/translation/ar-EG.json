@@ -731,8 +731,6 @@
     "Settings.Repertoire.Standard": "قياسي",
     "Settings.ScrollThroughMoves": "التمرير عبر النقلات",
     "Settings.ScrollThroughMoves.Desc": "تفعيل التمرير عبر النقلات على رقعة الشطرنج أو تعطيله",
-    "Settings.SnapArrows": "محاذاة الأسهم",
-    "Settings.SnapArrows.Desc": "محاذاة الأسهم مع النقلات الصالحة",
     "Settings.Sound": "الصوت",
     "Settings.Sound.Collection": "مجموعة الأصوات",
     "Settings.Sound.Collection.Desc": "مجموعة الأصوات المستخدمة",

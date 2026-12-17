@@ -704,8 +704,6 @@
     "Settings.Repertoire.Standard": "Padrão",
     "Settings.ScrollThroughMoves": "Scroll pelas jogadas",
     "Settings.ScrollThroughMoves.Desc": "Ativa ou desativa scroll pelas jogadas no tabuleiro",
-    "Settings.SnapArrows": "Encaixar setas",
-    "Settings.SnapArrows.Desc": "Ajusta setas para movimentos válidos",
     "Settings.Sound": "Som",
     "Settings.Sound.Collection": "Coleção de sons",
     "Settings.Sound.Collection.Desc": "Coleção de sons usados",

@@ -641,8 +641,6 @@
     "Settings.Repertoire.Standard": "Standard",
     "Settings.ScrollThroughMoves": "Züge durchscrollen",
     "Settings.ScrollThroughMoves.Desc": "Aktiviere oder deaktiviere das Durchscrollen von Zügen auf dem Schachbrett",
-    "Settings.SnapArrows": "Pfeile einrasten",
-    "Settings.SnapArrows.Desc": "Pfeile auf gültige Züge einrasten",
     "Settings.Sound": "Ton",
     "Settings.Sound.Collection": "Tonsammlung",
     "Settings.Sound.Collection.Desc": "Verwendete Sammlung von Tönen",

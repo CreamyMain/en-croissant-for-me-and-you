@@ -55,7 +55,6 @@ import {
   showCoordinatesAtom,
   showDestsAtom,
   showVariationArrowsAtom,
-  snapArrowsAtom,
   spellCheckAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
@@ -278,14 +277,6 @@ export default function Page() {
             onChange={(val) => setPieceAnimation(val as "none" | "fast" | "normal" | "slow")}
           />
         ),
-      },
-      {
-        id: "snap-arrows",
-        category: "board",
-        title: t("Settings.SnapArrows"),
-        description: t("Settings.SnapArrows.Desc"),
-        keywords: ["arrows", "snap"],
-        render: () => <SettingsSwitch atom={snapArrowsAtom} />,
       },
       {
         id: "consecutive-arrows",

@@ -700,8 +700,6 @@
     "Settings.Repertoire.Standard": "标准",
     "Settings.ScrollThroughMoves": "滚动浏览着法",
     "Settings.ScrollThroughMoves.Desc": "启用或禁用在棋盘上通过鼠标滚轮方式浏览着法",
-    "Settings.SnapArrows": "吸附箭头",
-    "Settings.SnapArrows.Desc": "将箭头吸附到有效着法上",
     "Settings.Sound": "声音",
     "Settings.Sound.Collection": "声音合集",
     "Settings.Sound.Collection.Desc": "使用的声音合集",

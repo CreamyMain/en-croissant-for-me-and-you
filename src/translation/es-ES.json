@@ -650,8 +650,6 @@
     "Settings.Repertoire.Standard": "",
     "Settings.ScrollThroughMoves": "Desplazarse por los movimientos",
     "Settings.ScrollThroughMoves.Desc": "Habilitar o deshabilitar el desplazamiento por los movimientos con el ratón en el tablero",
-    "Settings.SnapArrows": "Ajustar Flechas",
-    "Settings.SnapArrows.Desc": "Las flechas se ajustan a movimientos válidos",
     "Settings.Sound": "Sonido",
     "Settings.Sound.Collection": "Colección de sonidos",
     "Settings.Sound.Collection.Desc": "Colección de sonidos utilizada",

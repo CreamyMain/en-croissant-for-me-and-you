@@ -45,7 +45,6 @@ import {
   showCoordinatesAtom,
   showDestsAtom,
   showVariationArrowsAtom,
-  snapArrowsAtom,
 } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";
@@ -349,7 +348,6 @@ function Board({
   const darkColor = theme.colors[color][8];
 
   const [enableBoardScroll] = useAtom(enableBoardScrollAtom);
-  const [snapArrows] = useAtom(snapArrowsAtom);
   const showComments = useAtomValue(currentShowCommentsAtom);
   const visualAnnotation = showComments ? currentNode.annotations[0] : "";
 
@@ -588,7 +586,6 @@ function Board({
                 drawable={{
                   enabled: true,
                   visible: true,
-                  defaultSnapToValidMove: snapArrows,
                   autoShapes: shapes,
                   brushes: {
                     variation: {

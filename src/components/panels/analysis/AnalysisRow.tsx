@@ -246,7 +246,6 @@ function BoardPopover({
               drawable={{
                 enabled: true,
                 visible: true,
-                defaultSnapToValidMove: true,
                 eraseOnMovablePieceClick: true,
               }}
             />
