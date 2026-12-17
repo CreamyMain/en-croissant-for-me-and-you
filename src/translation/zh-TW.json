@@ -45,6 +45,7 @@
     "Board.Analysis.Class.Good": "",
     "Board.Analysis.Class.Great": "",
     "Board.Analysis.Class.Inaccuracy": "",
+    "Board.Analysis.Class.Miss": "",
     "Board.Analysis.Class.Mistake": "",
     "Board.Analysis.Coverage": "",
     "Board.Analysis.EnableWDL": "",

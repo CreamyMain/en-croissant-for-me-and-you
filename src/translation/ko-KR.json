@@ -46,6 +46,7 @@
     "Board.Analysis.Class.Good": "",
     "Board.Analysis.Class.Great": "",
     "Board.Analysis.Class.Inaccuracy": "",
+    "Board.Analysis.Class.Miss": "",
     "Board.Analysis.Class.Mistake": "",
     "Board.Analysis.Coverage": "",
     "Board.Analysis.EnableWDL": "이 기능을 사용하려면 엔진 설정에서 UCI_ShowWDL을 활성화해야 합니다.",

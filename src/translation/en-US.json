@@ -46,6 +46,7 @@
     "Board.Analysis.Class.Good": "Good",
     "Board.Analysis.Class.Great": "Great",
     "Board.Analysis.Class.Inaccuracy": "Inaccuracy",
+    "Board.Analysis.Class.Miss": "Miss",
     "Board.Analysis.Class.Mistake": "Mistake",
     "Board.Analysis.Coverage": "{{evaluated}}/{{total}} analyzed",
     "Board.Analysis.EnableWDL": "You have to enable UCI_ShowWDL in the engine settings to use this feature.",

@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 vi.mock("@/bindings", () => ({ commands: {} }));
 
 import { getGameStats, getPGN, innerParsePGN } from "../chess";
-import { classifyMove, extractMoveClass, getMoveClass } from "../moveClass";
+import { classifyMove, extractMoveClass, getMoveClass, isMiss } from "../moveClass";
 
 const even = { type: "cp", value: 0 } as const;
 
@@ -106,5 +106,62 @@ describe("[%class] in PGN comments", () => {
         const stats = getGameStats(tree.root);
         expect(stats.whiteClasses.book).toBe(1);
         expect(stats.blackClasses.best).toBe(1);
+    });
+});
+
+describe("Miss", () => {
+    test("giving back a gift from the opponent is a Miss", () => {
+        // Even game, opponent blunders (I go to 80%), I let it slip back to 52%.
+        expect(isMiss(50, 80, 52)).toBe(true);
+    });
+
+    test("needs the opponent to have handed over a real chance", () => {
+        // Opponent's move only gave 6%: an ordinary mistake, not a Miss.
+        expect(isMiss(50, 56, 40)).toBe(false);
+    });
+
+    test("needs this move to give back at least half the gift", () => {
+        // Gift of 30%, I only lose 8% of it: still mostly winning, not a Miss.
+        expect(isMiss(50, 80, 72)).toBe(false);
+    });
+
+    test("ending somewhat worse than before the gift is still a Miss", () => {
+        // Missing a mate in one and landing at 31% from 47% (a real game).
+        expect(isMiss(47, 100, 31)).toBe(true);
+    });
+
+    test("throwing away far more than the gift stays a Mistake or Blunder", () => {
+        // Back to 50% would be a Miss, but dropping to 20% is a real blunder.
+        expect(isMiss(50, 80, 20)).toBe(false);
+    });
+
+    test("classifyMove turns a ? or ?? into Miss when it fits", () => {
+        const scores = {
+            prevprev: { type: "cp", value: 0 },
+            // White just blundered: Black is up a rook.
+            prev: { type: "cp", value: -500 },
+            // Black's reply throws it away again.
+            next: { type: "cp", value: 0 },
+        } as const;
+        expect(
+            classifyMove({
+                ...scores,
+                annotation: "??",
+                isBook: false,
+                isEngineBest: false,
+                color: "black",
+            }),
+        ).toBe("miss");
+        // Without the opponent's mistake it is just a blunder.
+        expect(
+            classifyMove({
+                ...scores,
+                prevprev: { type: "cp", value: -500 },
+                annotation: "??",
+                isBook: false,
+                isEngineBest: false,
+                color: "black",
+            }),
+        ).toBe("blunder");
     });
 });

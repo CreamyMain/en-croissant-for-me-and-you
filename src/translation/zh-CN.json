@@ -45,6 +45,7 @@
     "Board.Analysis.Class.Good": "",
     "Board.Analysis.Class.Great": "",
     "Board.Analysis.Class.Inaccuracy": "",
+    "Board.Analysis.Class.Miss": "",
     "Board.Analysis.Class.Mistake": "",
     "Board.Analysis.Coverage": "",
     "Board.Analysis.EnableWDL": "您需要先在引擎设置中启用 UCI_ShowWDL 才能使用此功能！",

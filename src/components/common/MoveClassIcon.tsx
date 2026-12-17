@@ -22,6 +22,8 @@ export function useMoveClassLabel() {
         return t("Board.Analysis.Class.Inaccuracy");
       case "mistake":
         return t("Board.Analysis.Class.Mistake");
+      case "miss":
+        return t("Board.Analysis.Class.Miss");
       case "blunder":
         return t("Board.Analysis.Class.Blunder");
     }

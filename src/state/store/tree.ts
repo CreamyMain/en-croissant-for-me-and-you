@@ -771,6 +771,7 @@ function addAnalysis(
                     annotation,
                     isBook: i <= (options?.bookPlies ?? 0),
                     isEngineBest: prevMoves[0]?.sanMoves[0] === cur.san,
+                    prevprev: prevprevScore?.value ?? null,
                     prev: prevScore?.value ?? null,
                     next: curScore.value,
                     color,
