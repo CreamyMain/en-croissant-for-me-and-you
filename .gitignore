@@ -29,10 +29,6 @@ tsconfig.tsbuildinfo
 
 src-tauri/gen/
 
-# Private piece sets: kept on this computer only, never committed
-public/pieces/private/*
-!public/pieces/private/README.md
-
-# Private move-label icons: kept on this computer only, never committed
-src/assets/move-icons/private/*
-!src/assets/move-icons/private/README.md
+# Your own piece sets and move icons (Settings -> Appearance). The app reads them
+# from a custom folder next to its exe; in dev builds, from this one.
+/custom/

@@ -66,8 +66,10 @@ import { check } from "@tauri-apps/plugin-updater";
 import ErrorComponent from "@/components/ErrorComponent";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";
+import { UPDATES_ENABLED } from "@/utils/updates";
 import { routeTree } from "./routeTree.gen";
-import privatePieceSets from "virtual:private-piece-sets";
+import { useCustomAssets, useLoadCustomAssets } from "./state/customAssets";
+import { CUSTOM_PIECE_PREFIX } from "./utils/customAssets";
 
 export type Dirs = {
   documentDir: string;
@@ -155,7 +157,9 @@ function useAppStartup() {
       const detach = await attachConsole();
       info("React app started successfully");
 
-      checkForUpdates();
+      if (UPDATES_ENABLED) {
+        checkForUpdates();
+      }
 
       const store = getDefaultStore();
       const telemetryEnabled = store.get(telemetryEnabledAtom);
@@ -226,7 +230,7 @@ function useAppStartup() {
 
 export default function App() {
   const primaryColor = useAtomValue(primaryColorAtom);
-  const pieceSet = useAtomValue(pieceSetAtom);
+  const [pieceSet, setPieceSet] = useAtom(pieceSetAtom);
   const fontSize = useAtomValue(fontSizeAtom);
   const spellCheck = useAtomValue(spellCheckAtom);
   const is3d = useAtomValue(is3dAtom);
@@ -309,23 +313,37 @@ export default function App() {
     "Wood",
   ];
 
-  const privatePieceSet = privatePieceSets.find((set) => set.value === pieceSet);
+  useLoadCustomAssets();
+  const customAssets = useCustomAssets();
+  const customPieceSet = customAssets.pieceSets.find((set) => set.value === pieceSet);
+
+  // Sets picked before custom sets moved to the app data folder were saved as "private:<name>".
+  useEffect(() => {
+    if (pieceSet.startsWith("private:")) {
+      setPieceSet(`${CUSTOM_PIECE_PREFIX}${pieceSet.slice("private:".length)}`);
+    }
+  }, [pieceSet, setPieceSet]);
 
   const getPieceSet = (pieceSet: string, is3d: boolean) => {
     if (is3d && !valid3dPieceSets.includes(pieceSet)) {
       return "Staunton";
     }
-    // A private set whose folder was removed falls back to the default set.
-    if (pieceSet.startsWith("private:")) {
+    // A custom set whose folder was removed falls back to the default set.
+    if (pieceSet.startsWith(CUSTOM_PIECE_PREFIX) || pieceSet.startsWith("private:")) {
       return "staunty";
     }
     return pieceSet;
   };
 
+  // A custom set isn't known until its folder has been read: show no pieces for
+  // that moment rather than flashing the default set.
+  const waitingForCustomSet =
+    !is3d && pieceSet.startsWith(CUSTOM_PIECE_PREFIX) && !customAssets.loaded;
+
   return (
     <DndProvider backend={HTML5Backend}>
-      {privatePieceSet && !is3d ? (
-        <style>{privatePieceSet.css}</style>
+      {waitingForCustomSet ? null : customPieceSet && !is3d ? (
+        <style>{customPieceSet.css}</style>
       ) : (
         <link
           rel="stylesheet"

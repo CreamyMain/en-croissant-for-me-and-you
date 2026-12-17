@@ -18,6 +18,35 @@ use crate::error::Error;
 use crate::progress::update_progress;
 use crate::AppState;
 
+/// Folder for the user's own piece sets and move icons: `custom` next to the
+/// app's exe, so a portable copy keeps them with it. In dev builds the exe sits
+/// in target/debug, so the project's root `custom` folder (git-ignored) is used.
+fn custom_dir() -> Result<PathBuf, Error> {
+    #[cfg(debug_assertions)]
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| std::io::Error::other("project folder not found"))?;
+    #[cfg(not(debug_assertions))]
+    let base = std::env::current_exe()?
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| std::io::Error::other("app folder not found"))?;
+    Ok(base.join("custom"))
+}
+
+/// Creates the custom folder if needed, lets the frontend read and write it,
+/// and returns its path.
+#[tauri::command]
+#[specta::specta]
+pub fn get_custom_dir(app: tauri::AppHandle) -> Result<String, Error> {
+    use tauri_plugin_fs::FsExt;
+    let dir = custom_dir()?;
+    create_dir_all(&dir)?;
+    app.fs_scope().allow_directory(&dir, true)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn download_file(

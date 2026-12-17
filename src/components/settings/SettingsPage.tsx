@@ -69,6 +69,7 @@ import ColorControl from "./ColorControl";
 import DimensionToggle from "./DimensionToggle";
 import FontSizeSlider from "./FontSizeSlider";
 import KeybindInput from "./KeybindInput";
+import MoveIconsSettings from "./MoveIconsSettings";
 import PiecesSelect from "./PiecesSelect";
 import RepertoireMinGamesSetting from "./RepertoireMinGamesSetting";
 import classes from "./SettingsPage.module.css";
@@ -506,8 +507,16 @@ export default function Page() {
         category: "appearance",
         title: t("Settings.Appearance.PieceSet"),
         description: t("Settings.Appearance.PieceSet.Desc"),
-        keywords: ["piece", "set", "style"],
+        keywords: ["piece", "set", "style", "custom", "import"],
         render: () => <PiecesSelect />,
+      },
+      {
+        id: "move-icons",
+        category: "appearance",
+        title: t("Settings.Appearance.MoveIcons"),
+        description: t("Settings.Appearance.MoveIcons.Desc"),
+        keywords: ["move", "icon", "label", "review", "brilliant", "blunder", "custom", "import"],
+        render: () => <MoveIconsSettings />,
       },
       {
         id: "board-image",

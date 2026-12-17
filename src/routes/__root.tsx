@@ -31,6 +31,7 @@ import {
 import { keyMapAtom } from "@/state/keybinds";
 import { openFile } from "@/utils/files";
 import { createTab } from "@/utils/tabs";
+import { UPDATES_ENABLED } from "@/utils/updates";
 
 type MenuGroup = {
   label: string;
@@ -199,7 +200,7 @@ function RootLayout() {
         id: aboutOption.id,
         action: aboutOption.action,
       },
-      checkForUpdatesOption,
+      ...(UPDATES_ENABLED ? [checkForUpdatesOption] : []),
       { label: "divider" },
       {
         label: t("SideBar.Settings") + "...",
@@ -354,7 +355,7 @@ function RootLayout() {
             },
           },
           { label: "divider" },
-          ...(!isMacOS ? [checkForUpdatesOption, aboutOption] : []),
+          ...(!isMacOS ? [...(UPDATES_ENABLED ? [checkForUpdatesOption] : []), aboutOption] : []),
         ],
       },
     ],

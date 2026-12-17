@@ -65,7 +65,7 @@ use crate::{
         delete_duplicated_games, edit_db_info, get_db_info, get_games, get_players, merge_players,
         write_db_game,
     },
-    fs::{download_file, file_exists, get_file_metadata},
+    fs::{download_file, file_exists, get_custom_dir, get_file_metadata},
     opening::{
         get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_opening_name,
     },
@@ -186,7 +186,8 @@ fn main() {
             get_game_engine_logs,
             get_progress,
             clear_progress,
-            get_sound_server_port
+            get_sound_server_port,
+            get_custom_dir
         ))
         .events(tauri_specta::collect_events!(
             BestMovesPayload,

@@ -1,19 +1,38 @@
 import {
+  ActionIcon,
   Box,
+  Button,
   Combobox,
   Flex,
+  Group,
   Input,
   InputBase,
   ScrollArea,
+  Stack,
   Text,
+  Tooltip,
   useCombobox,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconFolder, IconTrash, IconUpload } from "@tabler/icons-react";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+import { openPath } from "@tauri-apps/plugin-opener";
 import { useAtom } from "jotai";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { is3dAtom, pieceSetAtom } from "@/state/atoms";
-import privatePieceSets from "virtual:private-piece-sets";
+import { useCustomAssets, useReloadCustomAssets } from "@/state/customAssets";
+import {
+  CUSTOM_PIECE_PREFIX,
+  getCustomDir,
+  importPieceSet,
+  PIECE_FILES,
+  removePieceSet,
+} from "@/utils/customAssets";
 import PieceComponent from "../common/Piece";
+
+// The 12 file names a piece set needs, for the import help text.
+const PIECE_FILE_NAMES = PIECE_FILES.map(([base]) => base).join(", ");
 
 type Item = {
   label: string;
@@ -54,12 +73,6 @@ const pieceSets2d: Item[] = [
   { label: "Tatiana", value: "tatiana" },
 ];
 
-// Private sets from public/pieces/private (git-ignored), listed first.
-const pieceSets2dWithPrivate: Item[] = [
-  ...privatePieceSets.map(({ label, value }) => ({ label: `${label} (private)`, value })),
-  ...pieceSets2d,
-];
-
 const pieceSets3d = [
   { label: "Basic", value: "Basic" },
   { label: "CubesAndPi", value: "CubesAndPi" },
@@ -96,7 +109,74 @@ export default function PiecesSelect() {
   const [pieceSet, setPieceSet] = useAtom(pieceSetAtom);
   const [is3d] = useAtom(is3dAtom);
 
-  const pieceSets = is3d ? pieceSets3d : pieceSets2dWithPrivate;
+  const customAssets = useCustomAssets();
+  const reloadCustomAssets = useReloadCustomAssets();
+  const [importing, setImporting] = useState(false);
+
+  // Custom sets from the app data folder, listed first.
+  const pieceSets: Item[] = is3d
+    ? pieceSets3d
+    : [
+        ...customAssets.pieceSets.map(({ label, value }) => ({
+          label: `${label} (${t("Settings.Appearance.Custom")})`,
+          value,
+        })),
+        ...pieceSets2d,
+      ];
+
+  const selectedCustomName =
+    !is3d && pieceSet.startsWith(CUSTOM_PIECE_PREFIX)
+      ? pieceSet.slice(CUSTOM_PIECE_PREFIX.length)
+      : null;
+
+  async function importSet() {
+    const folder = await open({
+      directory: true,
+      title: t("Settings.Appearance.PieceSet.Import"),
+    });
+    if (typeof folder !== "string") return;
+    setImporting(true);
+    try {
+      const result = await importPieceSet(folder);
+      if ("missing" in result) {
+        notifications.show({
+          color: "red",
+          title: t("Settings.Appearance.PieceSet.ImportFailed"),
+          message: t("Settings.Appearance.PieceSet.MissingFiles", {
+            files: result.missing.join(", "),
+          }),
+        });
+        return;
+      }
+      await reloadCustomAssets();
+      setPieceSet(result.value);
+      notifications.show({
+        color: "green",
+        title: t("Settings.Appearance.PieceSet.Imported"),
+        message: result.value.slice(CUSTOM_PIECE_PREFIX.length),
+      });
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        title: t("Settings.Appearance.PieceSet.ImportFailed"),
+        message: String(error),
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function removeSelectedSet() {
+    if (!selectedCustomName) return;
+    const confirmed = await ask(
+      t("Settings.Appearance.PieceSet.RemoveConfirm", { name: selectedCustomName }),
+      { title: t("Settings.Appearance.PieceSet.Remove"), kind: "warning" },
+    );
+    if (!confirmed) return;
+    await removePieceSet(selectedCustomName);
+    setPieceSet("staunty");
+    await reloadCustomAssets();
+  }
 
   const options = pieceSets.map((item) => (
     <Combobox.Option
@@ -112,15 +192,19 @@ export default function PiecesSelect() {
 
   const selected = pieceSets.find((p) => p.value === pieceSet);
 
-  // Reset to default when switching modes if current value doesn't exist
+  // Reset to default when switching modes if current value doesn't exist.
+  // Wait until the custom folder has been read, and leave old "private:" values
+  // for App to rename, so a saved custom set isn't thrown away.
+  const waiting = !customAssets.loaded || pieceSet.startsWith("private:");
+  const fallback = pieceSets[0].value;
   useEffect(() => {
-    if (!selected && pieceSet) {
-      setPieceSet(pieceSets[0].value);
+    if (!waiting && !selected && pieceSet) {
+      setPieceSet(fallback);
     }
-  }, [is3d, selected, pieceSet, pieceSets, setPieceSet]);
+  }, [is3d, waiting, selected, pieceSet, fallback, setPieceSet]);
 
   return (
-    <div>
+    <Stack gap="xs" align="flex-end">
       <Flex justify="space-between" align="center" gap="md">
         <DisplayPieces />
         <Combobox
@@ -159,6 +243,51 @@ export default function PiecesSelect() {
           </Combobox.Dropdown>
         </Combobox>
       </Flex>
-    </div>
+      {!is3d && (
+        <Group gap="xs">
+          {selectedCustomName && (
+            <Tooltip label={t("Settings.Appearance.PieceSet.Remove")}>
+              <ActionIcon
+                variant="subtle"
+                color="red"
+                onClick={() => void removeSelectedSet()}
+                aria-label={t("Settings.Appearance.PieceSet.Remove")}
+              >
+                <IconTrash size="1rem" />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          <Tooltip label={t("Settings.Appearance.OpenCustomFolder")}>
+            <ActionIcon
+              variant="subtle"
+              onClick={async () => openPath(await getCustomDir("pieces"))}
+              aria-label={t("Settings.Appearance.OpenCustomFolder")}
+            >
+              <IconFolder size="1rem" />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={t("Settings.Appearance.PieceSet.Import.Desc", { files: PIECE_FILE_NAMES })} multiline w={260}>
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconUpload size="0.9rem" />}
+              loading={importing}
+              onClick={() => void importSet()}
+            >
+              {t("Settings.Appearance.PieceSet.Import")}
+            </Button>
+          </Tooltip>
+        </Group>
+      )}
+      {!is3d &&
+        customAssets.incompletePieceSets.map(({ name, missing }) => (
+          <Text key={name} size="xs" c="yellow" maw={360} ta="right">
+            {t("Settings.Appearance.PieceSet.Incomplete", {
+              name,
+              files: missing.join(", "),
+            })}
+          </Text>
+        ))}
+    </Stack>
   );
 }

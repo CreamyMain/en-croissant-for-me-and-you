@@ -8,6 +8,7 @@
     "start-vite": "vite",
     "build-vite": "tsc --noEmit && vite build",
     "build": "tauri build --no-bundle",
+    "portable": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/make-portable.ps1",
     "dev": "tauri dev",
     "tauri": "tauri",
     "format": "oxfmt",
