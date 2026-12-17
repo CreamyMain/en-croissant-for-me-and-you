@@ -9,6 +9,20 @@ import { commands, type GoMode } from "@/bindings";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { enginesAtom, referenceDbAtom } from "@/state/atoms";
 import type { LocalEngine } from "@/utils/engines";
+import { treeIteratorMainLine } from "@/utils/treeReducer";
+
+// How many moves at the start of the main line reach named opening positions.
+// Those moves are labelled Book in the report.
+async function countBookPlies(root: Parameters<typeof treeIteratorMainLine>[0]) {
+  let plies = 0;
+  for (const { node } of treeIteratorMainLine(root)) {
+    if (!node.move) continue;
+    const opening = await commands.getOpeningFromFen(node.fen);
+    if (opening.status !== "ok") break;
+    plies++;
+  }
+  return plies;
+}
 
 const reportSettingsAtom = atomWithStorage("report-settings", {
   novelty: true,
@@ -74,6 +88,7 @@ function ReportModal({
     setInProgress(true);
     closeReportingMode();
     const engine = localEngines.find((e) => e.id === form.values.engine);
+    const bookPlies = countBookPlies(store.getState().root);
     const engineSettings = (engine?.settings ?? []).map((s) => ({
       ...s,
       value: s.value?.toString() ?? "",
@@ -93,10 +108,11 @@ function ReportModal({
         },
         engineSettings,
       )
-      .then((analysis) => {
+      .then(async (analysis) => {
         if (analysis.status === "ok") {
           addAnalysis(analysis.data, {
             showVariations: form.values.variations,
+            bookPlies: await bookPlies.catch(() => 0),
           });
         }
       })

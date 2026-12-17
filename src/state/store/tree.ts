@@ -11,6 +11,7 @@ import { ANNOTATION_INFO, type Annotation } from "@/utils/annotation";
 import { getPGN } from "@/utils/chess";
 import { parseSanOrUci, positionFromFen } from "@/utils/chessops";
 import { isPrefix } from "@/utils/misc";
+import { classifyMove, getMoveClass, type MoveClass } from "@/utils/moveClass";
 import { getAnnotation } from "@/utils/score";
 import { playSound } from "@/utils/sound";
 import {
@@ -40,6 +41,7 @@ export interface TreeStoreState extends TreeState {
     previousBranching: () => void;
 
     goToAnnotation: (annotation: Annotation, color: "white" | "black") => void;
+    goToMoveClass: (moveClass: MoveClass, color: "white" | "black") => void;
 
     makeMove: (args: {
         payload: string | Move;
@@ -77,7 +79,7 @@ export interface TreeStoreState extends TreeState {
             novelty: boolean;
             is_sacrifice: boolean;
         }[],
-        options?: { showVariations: boolean },
+        options?: { showVariations: boolean; bookPlies?: number },
     ) => void;
 
     setReportInProgress: (value: boolean) => void;
@@ -158,34 +160,14 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
         goToAnnotation: (annotation, color) =>
             set(
                 produce((state) => {
-                    const colorN = color === "white" ? 1 : 0;
+                    goToNextMatch(state, color, (node) => node.annotations.includes(annotation));
+                }),
+            ),
 
-                    let p: number[] = [...state.position];
-                    let node = getNodeAtPath(state.root, p);
-                    let wrapped = state.position.length === 0;
-                    while (true) {
-                        if (node.children.length === 0) {
-                            if (wrapped) {
-                                return;
-                            }
-                            wrapped = true;
-                            p = [];
-                            node = state.root;
-                        } else {
-                            p.push(0);
-                            node = node.children[0];
-                        }
-
-                        if (
-                            p.length > 0 &&
-                            node.annotations.includes(annotation) &&
-                            node.halfMoves % 2 === colorN
-                        ) {
-                            break;
-                        }
-                    }
-
-                    state.position = p;
+        goToMoveClass: (moveClass, color) =>
+            set(
+                produce((state) => {
+                    goToNextMatch(state, color, (node) => getMoveClass(node) === moveClass);
                 }),
             ),
 
@@ -713,6 +695,39 @@ function setShapes(state: TreeState, shapes: DrawShape[]) {
     return state;
 }
 
+// Moves to the next main-line move by `color` that matches, wrapping around to
+// the start of the game once. Stays put if there is none.
+function goToNextMatch(
+    state: TreeState,
+    color: "white" | "black",
+    matches: (node: TreeNode) => boolean,
+) {
+    const colorN = color === "white" ? 1 : 0;
+
+    let p: number[] = [...state.position];
+    let node = getNodeAtPath(state.root, p);
+    let wrapped = state.position.length === 0;
+    while (true) {
+        if (node.children.length === 0) {
+            if (wrapped) {
+                return;
+            }
+            wrapped = true;
+            p = [];
+            node = state.root;
+        } else {
+            p.push(0);
+            node = node.children[0];
+        }
+
+        if (p.length > 0 && matches(node) && node.halfMoves % 2 === colorN) {
+            break;
+        }
+    }
+
+    state.position = p;
+}
+
 function addAnalysis(
     state: TreeState,
     analysis: {
@@ -720,7 +735,7 @@ function addAnalysis(
         novelty: boolean;
         is_sacrifice: boolean;
     }[],
-    options?: { showVariations: boolean },
+    options?: { showVariations: boolean; bookPlies?: number },
 ) {
     let cur = state.root;
     let i = 0;
@@ -751,6 +766,16 @@ function addAnalysis(
                 analysis[i].is_sacrifice,
                 cur.san || "",
             );
+            if (i > 0) {
+                cur.moveClass = classifyMove({
+                    annotation,
+                    isBook: i <= (options?.bookPlies ?? 0),
+                    isEngineBest: prevMoves[0]?.sanMoves[0] === cur.san,
+                    prev: prevScore?.value ?? null,
+                    next: curScore.value,
+                    color,
+                }) satisfies MoveClass;
+            }
             if (annotation) {
                 cur.annotations = [...cur.annotations, annotation];
 
@@ -828,5 +853,11 @@ function addAnalysis(
         parent = cur;
         cur = cur.children[0];
         i++;
+    }
+
+    // The final position is not analysed when the game is over, but a
+    // checkmating move is always the best one.
+    if (cur && i > 0 && positionFromFen(cur.fen)[0]?.isCheckmate()) {
+        cur.moveClass = "best";
     }
 }

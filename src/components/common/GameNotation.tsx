@@ -43,6 +43,7 @@ import {
 import { keyMapAtom } from "@/state/keybinds";
 import { addPieceSymbol } from "@/utils/annotation";
 import { formatScore } from "@/utils/score";
+import { getMoveClass } from "@/utils/moveClass";
 import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";
 import CompleteMoveCell from "./CompleteMoveCell";
 import styles from "./GameNotation.module.css";
@@ -252,6 +253,7 @@ function NotationMove({
     <CompleteMoveCell
       targetRef={targetRef}
       annotations={node.annotations}
+      moveClass={getMoveClass(node)}
       comment={node.comment}
       halfMoves={node.halfMoves}
       move={moveNotationType === "lan" ? makeLan(node) : node.san}

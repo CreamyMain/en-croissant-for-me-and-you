@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Group,
   Paper,
@@ -21,7 +20,8 @@ import EvalChart from "@/components/common/EvalChart";
 import ProgressButton from "@/components/common/ProgressButton";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { activeTabAtom, currentReportModalOpenAtom } from "@/state/atoms";
-import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";
+import MoveClassIcon, { useMoveClassLabel } from "@/components/common/MoveClassIcon";
+import { MOVE_CLASS_INFO, MOVE_CLASSES } from "@/utils/moveClass";
 import { getGameStats, getMainLine } from "@/utils/chess";
 
 import ReportModal from "./ReportModal";
@@ -48,8 +48,8 @@ function ReportPanel() {
       ? t("Board.Analysis.Regenerate")
       : t("Board.Analysis.GenerateReport");
   const hasAnnotations =
-    Object.values(stats.whiteAnnotations).some(Boolean) ||
-    Object.values(stats.blackAnnotations).some(Boolean);
+    Object.values(stats.whiteClasses).some(Boolean) ||
+    Object.values(stats.blackClasses).some(Boolean);
 
   const handleCancel = useCallback(() => {
     commands.cancelAnalysis(`report_${activeTab}`);
@@ -135,10 +135,11 @@ type Stats = ReturnType<typeof getGameStats>;
 type Side = "white" | "black";
 
 const GameStats = memo(
-  function GameStats({ whiteAnnotations, blackAnnotations }: Stats) {
+  function GameStats({ whiteClasses, blackClasses }: Stats) {
     const { t } = useTranslation();
+    const getLabel = useMoveClassLabel();
     const store = useContext(TreeStateContext)!;
-    const goToAnnotation = useStore(store, (s) => s.goToAnnotation);
+    const goToMoveClass = useStore(store, (s) => s.goToMoveClass);
 
     return (
       <Paper withBorder px="xs" py={4}>
@@ -155,73 +156,60 @@ const GameStats = memo(
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {Object.keys(ANNOTATION_INFO)
-              .filter(isBasicAnnotation)
-              .map((annotation) => {
-                const { name, color, translationKey } = ANNOTATION_INFO[annotation];
-                const label = translationKey ? t(`Annotate.${translationKey}`) : name;
-                const active = whiteAnnotations[annotation] + blackAnnotations[annotation] > 0;
-                return (
-                  <Table.Tr key={annotation}>
-                    <Table.Th scope="row">
-                      <Group gap="xs" wrap="nowrap">
-                        <Badge
-                          variant="light"
-                          color={active ? color : "gray"}
-                          w={32}
-                          px={0}
-                          style={{ flexShrink: 0 }}
-                        >
-                          {annotation}
-                        </Badge>
-                        <Text
-                          size="sm"
-                          c={active ? undefined : "dimmed"}
-                          style={{ overflowWrap: "anywhere" }}
-                        >
-                          {label}
-                        </Text>
-                      </Group>
-                    </Table.Th>
-                    {(["white", "black"] as const).map((side) => {
-                      const count = (side === "white" ? whiteAnnotations : blackAnnotations)[
-                        annotation
-                      ];
-                      const player = side === "white" ? t("Common.WHITE") : t("Common.BLACK");
-                      return (
-                        <Table.Td key={side} ta="center">
-                          {count ? (
-                            <Button
-                              size="xs"
-                              variant="light"
-                              color={color}
-                              fullWidth
-                              px={0}
-                              c="var(--mantine-color-text)"
-                              aria-label={`${player}, ${label}, ${count}`}
-                              onClick={() => goToAnnotation(annotation, side)}
-                            >
-                              {count}
-                            </Button>
-                          ) : (
-                            <Text size="sm" c="dimmed" lh="1.875rem">
-                              0
-                            </Text>
-                          )}
-                        </Table.Td>
-                      );
-                    })}
-                  </Table.Tr>
-                );
-              })}
+            {MOVE_CLASSES.map((moveClass) => {
+              const { color } = MOVE_CLASS_INFO[moveClass];
+              const label = getLabel(moveClass);
+              const active = whiteClasses[moveClass] + blackClasses[moveClass] > 0;
+              return (
+                <Table.Tr key={moveClass}>
+                  <Table.Th scope="row">
+                    <Group gap="xs" wrap="nowrap" style={{ opacity: active ? 1 : 0.45 }}>
+                      <MoveClassIcon moveClass={moveClass} size={20} />
+                      <Text
+                        size="sm"
+                        c={active ? undefined : "dimmed"}
+                        style={{ overflowWrap: "anywhere" }}
+                      >
+                        {label}
+                      </Text>
+                    </Group>
+                  </Table.Th>
+                  {(["white", "black"] as const).map((side) => {
+                    const count = (side === "white" ? whiteClasses : blackClasses)[moveClass];
+                    const player = side === "white" ? t("Common.WHITE") : t("Common.BLACK");
+                    return (
+                      <Table.Td key={side} ta="center">
+                        {count ? (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            fullWidth
+                            px={0}
+                            c="var(--mantine-color-text)"
+                            style={{ backgroundColor: `${color}33` }}
+                            aria-label={`${player}, ${label}, ${count}`}
+                            onClick={() => goToMoveClass(moveClass, side)}
+                          >
+                            {count}
+                          </Button>
+                        ) : (
+                          <Text size="sm" c="dimmed" lh="1.875rem">
+                            0
+                          </Text>
+                        )}
+                      </Table.Td>
+                    );
+                  })}
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
       </Paper>
     );
   },
   (prev, next) =>
-    equal(prev.whiteAnnotations, next.whiteAnnotations) &&
-    equal(prev.blackAnnotations, next.blackAnnotations),
+    equal(prev.whiteClasses, next.whiteClasses) && equal(prev.blackClasses, next.blackClasses),
 );
 
 function AccuracyCard({ side, cpl, accuracy }: { side: Side; cpl: number; accuracy: number }) {
