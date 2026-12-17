@@ -29,34 +29,38 @@ export function useMoveClassLabel() {
 }
 
 // Placeholder icon for a move label: a coloured circle with a short symbol.
-function MoveClassIcon({ moveClass, size = 16 }: { moveClass: MoveClass; size?: number }) {
+// Drawn as SVG so it stays sharp at any size; `size` is in pixels, or "100%"
+// to fill the parent (used on the board).
+function MoveClassIcon({ moveClass, size = 16 }: { moveClass: MoveClass; size?: number | "100%" }) {
   const getLabel = useMoveClassLabel();
   const { color, symbol } = MOVE_CLASS_INFO[moveClass];
   const label = getLabel(moveClass);
+  const fontSize = symbol.length > 1 ? 50 : 62;
   return (
-    <span
+    <svg
       role="img"
       aria-label={label}
-      title={label}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        backgroundColor: color,
-        color: "white",
-        fontSize: size * (symbol.length > 1 ? 0.5 : 0.62),
-        fontWeight: 700,
-        lineHeight: 1,
-        letterSpacing: symbol.length > 1 ? -0.5 : 0,
-        verticalAlign: "middle",
-      }}
+      viewBox="0 0 100 100"
+      width={size}
+      height={size}
+      style={{ display: "block", flexShrink: 0, overflow: "visible" }}
     >
-      {symbol}
-    </span>
+      <title>{label}</title>
+      <circle cx="50" cy="50" r="50" fill={color} />
+      <text
+        x="50"
+        y="50"
+        dy="0.35em"
+        textAnchor="middle"
+        fill="white"
+        fontSize={fontSize}
+        fontWeight={700}
+        letterSpacing={symbol.length > 1 ? -3 : 0}
+        style={{ fontFamily: "system-ui, sans-serif" }}
+      >
+        {symbol}
+      </text>
+    </svg>
   );
 }
 

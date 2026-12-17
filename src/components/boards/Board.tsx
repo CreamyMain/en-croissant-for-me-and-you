@@ -49,6 +49,8 @@ import {
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";
+import { getMoveClass, MOVE_CLASS_INFO } from "@/utils/moveClass";
+import { useShowMoveClasses } from "@/components/common/MoveClassContext";
 import { getMoveDestination, getVariationLine } from "@/utils/chess";
 import { chessopsError, forceEnPassant, positionFromFen } from "@/utils/chessops";
 import { getTabFile, getTabGameNumber } from "@/utils/tabs";
@@ -344,8 +346,11 @@ function Board({
 
   const theme = useMantineTheme();
   const color = ANNOTATION_INFO[currentNode.annotations[0]]?.color || "gray";
-  const lightColor = theme.colors[color][6];
-  const darkColor = theme.colors[color][8];
+  const showMoveClasses = useShowMoveClasses();
+  const moveClass = showMoveClasses ? getMoveClass(currentNode) : null;
+  // The label's own colour tints the last-move squares; otherwise the symbol's.
+  const lightColor = moveClass ? MOVE_CLASS_INFO[moveClass].color : theme.colors[color][6];
+  const darkColor = moveClass ? MOVE_CLASS_INFO[moveClass].color : theme.colors[color][8];
 
   const [enableBoardScroll] = useAtom(enableBoardScrollAtom);
   const showComments = useAtomValue(currentShowCommentsAtom);
@@ -433,7 +438,7 @@ function Board({
             gap="sm"
           >
             {showComments &&
-              currentNode.annotations.length > 0 &&
+              (moveClass || currentNode.annotations.length > 0) &&
               currentNode.move &&
               square !== undefined && (
                 <Box pl="2.5rem" w="100%" h="100%" pos="absolute">
@@ -441,7 +446,8 @@ function Board({
                     <AnnotationHint
                       orientation={orientation}
                       square={square}
-                      annotation={currentNode.annotations[0]}
+                      annotation={currentNode.annotations[0] ?? ""}
+                      moveClass={moveClass}
                     />
                   </Box>
                 </Box>
@@ -470,7 +476,7 @@ function Board({
             </Box>
             <Box
               style={
-                isBasicAnnotation(visualAnnotation)
+                showComments && (moveClass || isBasicAnnotation(visualAnnotation))
                   ? {
                       "--light-color": lightColor,
                       "--dark-color": darkColor,

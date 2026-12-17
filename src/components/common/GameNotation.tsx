@@ -44,6 +44,7 @@ import { keyMapAtom } from "@/state/keybinds";
 import { addPieceSymbol } from "@/utils/annotation";
 import { formatScore } from "@/utils/score";
 import { getMoveClass } from "@/utils/moveClass";
+import { useShowMoveClasses } from "./MoveClassContext";
 import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";
 import CompleteMoveCell from "./CompleteMoveCell";
 import styles from "./GameNotation.module.css";
@@ -248,12 +249,13 @@ function NotationMove({
 }: LineProps & MoveAtPath & { tableLayout?: boolean }) {
   const showComments = useAtomValue(currentShowCommentsAtom);
   const moveNotationType = useAtomValue(moveNotationTypeAtom);
+  const showMoveClasses = useShowMoveClasses();
 
   return (
     <CompleteMoveCell
       targetRef={targetRef}
       annotations={node.annotations}
-      moveClass={getMoveClass(node)}
+      moveClass={showMoveClasses ? getMoveClass(node) : null}
       comment={node.comment}
       halfMoves={node.halfMoves}
       move={moveNotationType === "lan" ? makeLan(node) : node.san}

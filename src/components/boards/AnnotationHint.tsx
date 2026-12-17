@@ -3,14 +3,19 @@ import type { Color, Square } from "chessops";
 import type { ReactNode } from "react";
 import { ANNOTATION_INFO, type Annotation } from "@/utils/annotation";
 import { squareToCoordinates } from "@/utils/chessops";
+import type { MoveClass } from "@/utils/moveClass";
+import MoveClassIcon from "@/components/common/MoveClassIcon";
 
 export default function AnnotationHint({
   square,
   annotation,
+  moveClass,
   orientation,
 }: {
   square: Square;
   annotation: Annotation;
+  // When set, the game-review label icon is shown instead of the symbol.
+  moveClass?: MoveClass | null;
   orientation: Color;
 }) {
   const { file, rank } = squareToCoordinates(square, orientation);
@@ -39,18 +44,22 @@ export default function AnnotationHint({
             w="45%"
             h="45%"
             pos="absolute"
-            bg={color}
+            bg={moveClass ? undefined : color}
             variant="filled"
           >
-            <svg viewBox="0 0 100 100">
-              <title>{annotation}</title>
-              <defs>
-                <filter id="shadow">
-                  <feDropShadow dx="0" dy="1" floodOpacity="0.3" stdDeviation="0" />
-                </filter>
-              </defs>
-              <g>{glyphToSvg[annotation]}</g>
-            </svg>
+            {moveClass ? (
+              <MoveClassIcon moveClass={moveClass} size="100%" />
+            ) : (
+              <svg viewBox="0 0 100 100">
+                <title>{annotation}</title>
+                <defs>
+                  <filter id="shadow">
+                    <feDropShadow dx="0" dy="1" floodOpacity="0.3" stdDeviation="0" />
+                  </filter>
+                </defs>
+                <g>{glyphToSvg[annotation]}</g>
+              </svg>
+            )}
           </Box>
         }
       </Box>

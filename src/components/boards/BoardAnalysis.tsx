@@ -42,6 +42,7 @@ import DatabasePanel from "../panels/database/DatabasePanel";
 import InfoPanel from "../panels/info/InfoPanel";
 import PracticePanel from "../panels/practice/PracticePanel";
 import Board from "./Board";
+import { ShowMoveClassesContext } from "@/components/common/MoveClassContext";
 import BoardControls from "./BoardControls";
 import EditingCard from "./EditingCard";
 import EvalListener from "./EvalListener";
@@ -209,7 +210,7 @@ function BoardAnalysis() {
   );
 
   return (
-    <>
+    <ShowMoveClassesContext value={true}>
       <EvalListener />
       <Portal target="#left" style={{ height: "100%" }}>
         <Board
@@ -303,7 +304,7 @@ function BoardAnalysis() {
           {notationPanel}
         </Portal>
       )}
-    </>
+    </ShowMoveClassesContext>
   );
 }
 
