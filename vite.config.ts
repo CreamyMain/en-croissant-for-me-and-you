@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { defineConfig } from "vite";
 import * as os from "node:os";
+import privatePieceSets from "./vite.private-pieces";
 
 const isDebug = !!process.env.TAURI_ENV_DEBUG;
 const host = process.env.TAURI_DEV_HOST;
@@ -15,6 +16,7 @@ export default defineConfig({
             target: "react",
         }),
         react({ compiler: true }),
+        privatePieceSets(),
     ],
     server: {
         port: 1420,

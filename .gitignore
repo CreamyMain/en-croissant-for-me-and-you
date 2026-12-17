@@ -28,3 +28,7 @@ tsconfig.tsbuildinfo
 *.sw?
 
 src-tauri/gen/
+
+# Private piece sets: kept on this computer only, never committed
+public/pieces/private/*
+!public/pieces/private/README.md

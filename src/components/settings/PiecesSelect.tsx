@@ -12,6 +12,7 @@ import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { is3dAtom, pieceSetAtom } from "@/state/atoms";
+import privatePieceSets from "virtual:private-piece-sets";
 import PieceComponent from "../common/Piece";
 
 type Item = {
@@ -53,6 +54,12 @@ const pieceSets2d: Item[] = [
   { label: "Tatiana", value: "tatiana" },
 ];
 
+// Private sets from public/pieces/private (git-ignored), listed first.
+const pieceSets2dWithPrivate: Item[] = [
+  ...privatePieceSets.map(({ label, value }) => ({ label: `${label} (private)`, value })),
+  ...pieceSets2d,
+];
+
 const pieceSets3d = [
   { label: "Basic", value: "Basic" },
   { label: "CubesAndPi", value: "CubesAndPi" },
@@ -89,7 +96,7 @@ export default function PiecesSelect() {
   const [pieceSet, setPieceSet] = useAtom(pieceSetAtom);
   const [is3d] = useAtom(is3dAtom);
 
-  const pieceSets = is3d ? pieceSets3d : pieceSets2d;
+  const pieceSets = is3d ? pieceSets3d : pieceSets2dWithPrivate;
 
   const options = pieceSets.map((item) => (
     <Combobox.Option

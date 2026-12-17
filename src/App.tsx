@@ -67,6 +67,7 @@ import ErrorComponent from "@/components/ErrorComponent";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";
 import { routeTree } from "./routeTree.gen";
+import privatePieceSets from "virtual:private-piece-sets";
 
 export type Dirs = {
   documentDir: string;
@@ -308,19 +309,29 @@ export default function App() {
     "Wood",
   ];
 
+  const privatePieceSet = privatePieceSets.find((set) => set.value === pieceSet);
+
   const getPieceSet = (pieceSet: string, is3d: boolean) => {
     if (is3d && !valid3dPieceSets.includes(pieceSet)) {
       return "Staunton";
+    }
+    // A private set whose folder was removed falls back to the default set.
+    if (pieceSet.startsWith("private:")) {
+      return "staunty";
     }
     return pieceSet;
   };
 
   return (
     <DndProvider backend={HTML5Backend}>
-      <link
-        rel="stylesheet"
-        href={`/pieces${is3d ? "-3d" : ""}/${getPieceSet(pieceSet, is3d)}.css`}
-      />
+      {privatePieceSet && !is3d ? (
+        <style>{privatePieceSet.css}</style>
+      ) : (
+        <link
+          rel="stylesheet"
+          href={`/pieces${is3d ? "-3d" : ""}/${getPieceSet(pieceSet, is3d)}.css`}
+        />
+      )}
 
       <MantineProvider
         cssVariablesResolver={v8CssVariablesResolver}
