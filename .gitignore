@@ -32,3 +32,7 @@ src-tauri/gen/
 # Private piece sets: kept on this computer only, never committed
 public/pieces/private/*
 !public/pieces/private/README.md
+
+# Private move-label icons: kept on this computer only, never committed
+src/assets/move-icons/private/*
+!src/assets/move-icons/private/README.md
