@@ -4,3 +4,5 @@ allowBuilds:
   core-js: true
   esbuild: true
   protobufjs: true
+patchedDependencies:
+  '@lichess-org/chessground@10.5.0': patches/@lichess-org__chessground@10.5.0.patch

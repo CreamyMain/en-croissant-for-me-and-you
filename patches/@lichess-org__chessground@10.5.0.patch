@@ -1,0 +1,242 @@
+diff --git a/dist/draw.d.ts b/dist/draw.d.ts
+index 5b2c1b855c837c57bc451f34fbf6d89f3e006760..3aa2f5edbae46da1e9e6fa2fc58abdde3265b644 100644
+--- a/dist/draw.d.ts
++++ b/dist/draw.d.ts
+@@ -30,6 +30,10 @@ export interface DrawBrush {
+     color: string;
+     opacity: number;
+     lineWidth: number;
++    /** en-croissant: fill colour when this brush highlights a square (defaults to color) */
++    squareColor?: string;
++    /** en-croissant: opacity when this brush highlights a square (defaults to opacity) */
++    squareOpacity?: number;
+ }
+ export interface DrawBrushes {
+     green: DrawBrush;
+@@ -56,6 +60,7 @@ export interface DrawCurrent {
+     mouseSq?: cg.Key;
+     pos: cg.NumberPair;
+     brush: cg.BrushColor;
++    autoBrush?: boolean;
+     snapToValidMove: boolean;
+ }
+ export declare function start(state: State, e: cg.MouchEvent): void;
+diff --git a/dist/draw.js b/dist/draw.js
+index 35baec92344a4768a2a0505b6ba7eea58b9239a2..dbf71eac25575c3d4e72fb5dc6078bb1848520e7 100644
+--- a/dist/draw.js
++++ b/dist/draw.js
+@@ -1,6 +1,5 @@
+-import { cancelMove, getKeyAtDomPos, getSnappedKeyAtDomPos, unselect, whitePov } from './board.js';
++import { cancelMove, getKeyAtDomPos, unselect, whitePov } from './board.js';
+ import { eventPosition, isRightButton } from './util.js';
+-const brushes = ['green', 'red', 'blue', 'yellow'];
+ export function start(state, e) {
+     // support one finger touch only
+     if (e.touches && e.touches.length > 1)
+@@ -16,10 +15,13 @@ export function start(state, e) {
+     const pos = eventPosition(e), orig = getKeyAtDomPos(pos, whitePov(state), state.dom.bounds());
+     if (!orig)
+         return;
++    const brush = eventBrush(e);
+     state.drawable.current = {
+         orig,
+         pos,
+-        brush: eventBrush(e),
++        // en-croissant: with no modifier key, squares are red and arrows orange (Chess.com style)
++        brush: brush ?? 'red',
++        autoBrush: !brush,
+         snapToValidMove: state.drawable.defaultSnapToValidMove,
+     };
+     processDraw(state);
+@@ -28,16 +30,15 @@ export function processDraw(state) {
+     requestAnimationFrame(() => {
+         const cur = state.drawable.current;
+         if (cur) {
+-            const keyAtDomPos = getKeyAtDomPos(cur.pos, whitePov(state), state.dom.bounds());
+-            if (!keyAtDomPos) {
+-                cur.snapToValidMove = false;
+-            }
+-            const mouseSq = cur.snapToValidMove
+-                ? getSnappedKeyAtDomPos(cur.orig, cur.pos, whitePov(state), state.dom.bounds())
+-                : keyAtDomPos;
++            // en-croissant: arrows go from square to square, wherever the pointer is,
++            // with no snapping to "valid" moves. Knight-shaped arrows are drawn as an L
++            // by the renderer (svg.js), whatever piece is on the square.
++            const mouseSq = getKeyAtDomPos(cur.pos, whitePov(state), state.dom.bounds());
+             if (mouseSq !== cur.mouseSq) {
+                 cur.mouseSq = mouseSq;
+                 cur.dest = mouseSq !== cur.orig ? mouseSq : undefined;
++                if (cur.autoBrush)
++                    cur.brush = cur.dest ? 'yellow' : 'red';
+                 state.dom.redrawNow();
+             }
+             processDraw(state);
+@@ -74,7 +75,9 @@ export const sameColor = (s1, s2) => s1.brush === s2.brush;
+ function eventBrush(e) {
+     const modA = (e.shiftKey || e.ctrlKey) && isRightButton(e);
+     const modB = e.altKey || e.metaKey || e.getModifierState?.('AltGraph');
+-    return brushes[(modA ? 1 : 0) + (modB ? 2 : 0)];
++    // en-croissant: no modifier -> automatic (red square / orange arrow), shift -> green,
++    // alt -> blue, shift+alt -> red
++    return [undefined, 'green', 'blue', 'red'][(modA ? 1 : 0) + (modB ? 2 : 0)];
+ }
+ function addShape(drawable, cur) {
+     const similar = drawable.shapes.find(s => sameEndpoints(s, cur));
+diff --git a/dist/svg.js b/dist/svg.js
+index b70a7db4915b60dcba289da24686d652256aa651..43473f8d9348492bfbe8a0e3ffef9e7dadb8b15f 100644
+--- a/dist/svg.js
++++ b/dist/svg.js
+@@ -46,7 +46,7 @@ export function renderSvg(state, els) {
+ function syncDefs(d, shapes, els) {
+     for (const shapesEl of [els.shapes, els.shapesBelow]) {
+         const defsEl = shapesEl.querySelector('defs');
+-        const thisPlane = shapes.filter(s => (shapesEl === els.shapesBelow) === !!s.shape.below);
++        const thisPlane = shapes.filter(s => (shapesEl === els.shapesBelow) === isBelow(s.shape));
+         const brushes = new Map();
+         for (const s of thisPlane.filter(s => s.shape.dest && s.shape.brush)) {
+             const brush = makeCustomBrush(d.brushes[s.shape.brush], s.shape.modifiers);
+@@ -73,7 +73,7 @@ function syncShapes(shapes, els, renderShape) {
+         [els.shapesBelow, els.customBelow],
+     ]) {
+         const [shapesG, customG] = [shapesEl, customEl].map(el => el.querySelector('g'));
+-        const thisPlane = shapes.filter(s => (shapesEl === els.shapesBelow) === !!s.shape.below);
++        const thisPlane = shapes.filter(s => (shapesEl === els.shapesBelow) === isBelow(s.shape));
+         const hashesInDom = new Map();
+         for (const sc of thisPlane)
+             hashesInDom.set(sc.hash, false);
+@@ -158,54 +158,76 @@ function renderShape(state, { shape, current, pendingErase, hash }, brushes, des
+     }
+     return svgs;
+ }
++// en-croissant: square highlights are filled squares (Chess.com style), not rings.
+ function renderCircle(brush, at, current, bounds, pendingErase, hiliteColor) {
+-    const widths = circleWidth(), radius = (bounds.width + bounds.height) / (4 * Math.max(bounds.width, bounds.height));
+-    function renderOneCircle(isHilite) {
+-        return setAttributes(createElement('circle'), {
+-            stroke: isHilite ? hiliteColor : brush.color,
+-            'stroke-width': widths[current ? 0 : 1] * (isHilite ? 2 : 1),
+-            fill: 'none',
+-            opacity: hiliteColor && !pendingErase ? 1 : opacity(brush, current, pendingErase),
+-            cx: at[0],
+-            cy: at[1],
+-            r: radius - widths[1] / 2,
+-        });
+-    }
+-    if (!hiliteColor)
+-        return renderOneCircle(false);
+-    const g = setAttributes(createElement('g'), { opacity: brush.opacity });
+-    const blurred = setAttributes(createElement('g'), { filter: 'url(#cg-filter-blur)' });
+-    blurred.appendChild(renderOneCircle(true));
+-    g.appendChild(blurred);
+-    g.appendChild(renderOneCircle(false));
+-    return g;
++    const xScale = Math.min(1, bounds.width / bounds.height), yScale = Math.min(1, bounds.height / bounds.width);
++    return setAttributes(createElement('rect'), {
++        x: at[0] - 0.5 * xScale,
++        y: at[1] - 0.5 * yScale,
++        width: xScale,
++        height: yScale,
++        fill: brush.squareColor || hiliteColor || brush.color,
++        opacity: opacity({ opacity: brush.squareOpacity ?? brush.opacity }, false, pendingErase),
++    });
+ }
++// en-croissant: Chess.com-style arrows, drawn the same way for every arrow:
++//  - the shaft starts a fixed distance out of the origin square's centre,
++//  - the tip lands exactly on the centre of the destination square,
++//  - shaft width, head width and head length are fixed ratios of the brush's line width,
++//  - a knight-shaped arrow (1 by 2 squares) is an L: long leg first, then the short leg,
++//  - an arrow looks the same while it is being drawn as after it is dropped.
++// The shaft runs a little under the head and both sit in one group with the opacity on the
++// group, so there is no seam or darker overlap where they meet.
+ function renderArrow(s, brush, from, to, current, shorten, pendingErase) {
+-    function renderLine(isHilite) {
+-        const m = arrowMargin(shorten && !current), dx = to[0] - from[0], dy = to[1] - from[1], angle = Math.atan2(dy, dx), xo = Math.cos(angle) * m, yo = Math.sin(angle) * m;
+-        const hilite = hiliteOf(s);
+-        return setAttributes(createElement('line'), {
+-            stroke: isHilite ? hilite.color : brush.color,
+-            'stroke-width': lineWidth(brush, current) * (isHilite ? 1.14 : 1),
+-            'stroke-linecap': 'round',
+-            'marker-end': `url(#arrowhead-${isHilite ? hilite.key : brush.key})`,
+-            opacity: s.modifiers?.hilite && !pendingErase ? 1 : opacity(brush, current, pendingErase),
+-            x1: from[0],
+-            y1: from[1],
+-            x2: to[0] - xo,
+-            y2: to[1] - yo,
+-        });
+-    }
+-    if (!s.modifiers?.hilite)
+-        return renderLine(false);
+-    const g = setAttributes(createElement('g'), { opacity: brush.opacity });
+-    const blurred = setAttributes(createElement('g'), { filter: 'url(#cg-filter-blur)' });
+-    blurred.appendChild(filterBox(from, to));
+-    blurred.appendChild(renderLine(true));
+-    g.appendChild(blurred);
+-    g.appendChild(renderLine(false));
++    const shaft = lineWidth(brush, false) * 1.5, headWidth = shaft * 2.4, headLength = shaft * 1.55;
++    const points = arrowPath(from, to);
++    const n = points.length;
++    const [tx, ty] = points[n - 1], [px, py] = points[n - 2];
++    const segLen = Math.hypot(tx - px, ty - py), ux = (tx - px) / segLen, uy = (ty - py) / segLen;
++    const head = Math.min(headLength, segLen * 0.75);
++    const base = [tx - ux * head, ty - uy * head];
++    const overlap = head * 0.25;
++    const shaftEnd = [base[0] + ux * overlap, base[1] + uy * overlap];
++    const shaftPoints = points.slice(0, -1).concat([shaftEnd]);
++    const g = setAttributes(createElement('g'), {
++        opacity: opacity(brush, false, pendingErase),
++    });
++    g.appendChild(setAttributes(createElement('polyline'), {
++        points: shaftPoints.map(p => p.join(',')).join(' '),
++        fill: 'none',
++        stroke: brush.color,
++        'stroke-width': shaft,
++        'stroke-linecap': 'butt',
++        'stroke-linejoin': 'miter',
++    }));
++    const nx = -uy, ny = ux, hw = headWidth / 2;
++    g.appendChild(setAttributes(createElement('polygon'), {
++        points: [
++            [tx, ty],
++            [base[0] + nx * hw, base[1] + ny * hw],
++            [base[0] - nx * hw, base[1] - ny * hw],
++        ]
++            .map(p => p.join(','))
++            .join(' '),
++        fill: brush.color,
++    }));
+     return g;
+ }
++function arrowPath(from, to) {
++    const dx = to[0] - from[0], dy = to[1] - from[1];
++    const adx = Math.abs(dx), ady = Math.abs(dy);
++    const big = Math.max(adx, ady), small = Math.min(adx, ady);
++    // the shaft starts a little way out of the origin square, like Chess.com
++    const startOffset = 0.35;
++    if (small > 0.5 && small < 1.5 && big > 1.5 && big < 2.5) {
++        // knight-shaped: along the long axis to the corner, then turn (miter join keeps it square)
++        const corner = adx > ady ? [to[0], from[1]] : [from[0], to[1]];
++        const lx = corner[0] - from[0], ly = corner[1] - from[1], ll = Math.hypot(lx, ly);
++        return [[from[0] + (lx / ll) * startOffset, from[1] + (ly / ll) * startOffset], corner, to];
++    }
++    const len = Math.hypot(dx, dy);
++    return [[from[0] + (dx / len) * startOffset, from[1] + (dy / len) * startOffset], to];
++}
+ function renderMarker(brush) {
+     const marker = setAttributes(createElement('marker'), {
+         id: 'arrowhead-' + brush.key,
+@@ -265,12 +287,15 @@ const makeCustomBrush = (base, modifiers) => !modifiers
+     ? base
+     : {
+         color: base.color,
++        squareColor: base.squareColor,
++        squareOpacity: base.squareOpacity,
+         opacity: Math.round(base.opacity * 10) / 10,
+         lineWidth: Math.round(modifiers.lineWidth || base.lineWidth),
+         key: [base.key, modifiers.lineWidth].filter(Boolean).join(''),
+     };
+ const circleWidth = () => [3 / 64, 4 / 64];
+ const lineWidth = (brush, current) => ((brush.lineWidth || 10) * (current ? 0.85 : 1)) / 64;
++const isBelow = (shape) => !!shape.below || (!shape.dest && !!shape.brush);
+ function hiliteOf(shape) {
+     const hilite = shape.modifiers?.hilite;
+     return { key: hilite && `hilite-${hilite.replace('#', '')}`, color: hilite };

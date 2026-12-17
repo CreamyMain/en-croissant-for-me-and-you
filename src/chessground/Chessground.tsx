@@ -50,6 +50,17 @@ function getBoardCoordinateColors(boardImage: string): {
   );
 }
 
+// Chess.com-style drawing colours, merged into chessground's built-in brushes for every
+// board. A plain right-click on a square fills it red ("red" brush); a plain right-click
+// drag draws an orange arrow ("yellow" brush). Shift/Alt pick green/blue/red as usual.
+// squareColor/squareOpacity come from our chessground patch (patches/).
+const DRAW_BRUSHES = {
+  green: { squareColor: "#acce59", squareOpacity: 0.8 },
+  red: { squareColor: "#eb6150", squareOpacity: 0.8 },
+  blue: { squareColor: "#52b0dc", squareOpacity: 0.8 },
+  yellow: { color: "#ffaa00", squareColor: "#ffd54f", squareOpacity: 0.8 },
+};
+
 const PIECE_ANIMATION_MS = { none: 0, fast: 120, normal: 200, slow: 400 };
 
 export function pieceAnimation(
@@ -111,6 +122,12 @@ export function Chessground({ ref, ...props }: ChessgroundProps) {
       const chessgroundApi = NativeChessground(boardRef.current, {
         ...props,
         addDimensionsCssVarsTo: boardRef.current,
+        drawable: {
+          ...props.drawable,
+          brushes: { ...DRAW_BRUSHES, ...props.drawable?.brushes } as NonNullable<
+            Config["drawable"]
+          >["brushes"],
+        },
         events: {
           ...props.events,
           change: () => {
