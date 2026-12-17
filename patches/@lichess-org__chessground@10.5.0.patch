@@ -83,10 +83,21 @@ index 35baec92344a4768a2a0505b6ba7eea58b9239a2..dbf71eac25575c3d4e72fb5dc6078bb1
  function addShape(drawable, cur) {
      const similar = drawable.shapes.find(s => sameEndpoints(s, cur));
 diff --git a/dist/svg.js b/dist/svg.js
-index b70a7db4915b60dcba289da24686d652256aa651..43473f8d9348492bfbe8a0e3ffef9e7dadb8b15f 100644
+index b70a7db4915b60dcba289da24686d652256aa651..663d5da74bdbbef4d64ea1c445b7d24353cf5685 100644
 --- a/dist/svg.js
 +++ b/dist/svg.js
-@@ -46,7 +46,7 @@ export function renderSvg(state, els) {
+@@ -9,7 +9,9 @@ export function createDefs() {
+     return defs;
+ }
+ export function renderSvg(state, els) {
+-    const d = state.drawable, curD = d.current, cur = curD && curD.mouseSq ? curD : undefined, dests = new Map(), bounds = state.dom.bounds(), nonPieceAutoShapes = d.autoShapes.filter(autoShape => !autoShape.piece);
++    // en-croissant: nothing is drawn while the mouse button is held; the arrow or square
++    // only appears once the button is released over a square (see draw.js end()).
++    const d = state.drawable, cur = undefined, dests = new Map(), bounds = state.dom.bounds(), nonPieceAutoShapes = d.autoShapes.filter(autoShape => !autoShape.piece);
+     for (const s of d.shapes.concat(nonPieceAutoShapes).concat(cur ? [cur] : [])) {
+         if (!s.dest)
+             continue;
+@@ -46,7 +48,7 @@ export function renderSvg(state, els) {
  function syncDefs(d, shapes, els) {
      for (const shapesEl of [els.shapes, els.shapesBelow]) {
          const defsEl = shapesEl.querySelector('defs');
@@ -95,7 +106,7 @@ index b70a7db4915b60dcba289da24686d652256aa651..43473f8d9348492bfbe8a0e3ffef9e7d
          const brushes = new Map();
          for (const s of thisPlane.filter(s => s.shape.dest && s.shape.brush)) {
              const brush = makeCustomBrush(d.brushes[s.shape.brush], s.shape.modifiers);
-@@ -73,7 +73,7 @@ function syncShapes(shapes, els, renderShape) {
+@@ -73,7 +75,7 @@ function syncShapes(shapes, els, renderShape) {
          [els.shapesBelow, els.customBelow],
      ]) {
          const [shapesG, customG] = [shapesEl, customEl].map(el => el.querySelector('g'));
@@ -104,7 +115,7 @@ index b70a7db4915b60dcba289da24686d652256aa651..43473f8d9348492bfbe8a0e3ffef9e7d
          const hashesInDom = new Map();
          for (const sc of thisPlane)
              hashesInDom.set(sc.hash, false);
-@@ -158,54 +158,76 @@ function renderShape(state, { shape, current, pendingErase, hash }, brushes, des
+@@ -158,54 +160,76 @@ function renderShape(state, { shape, current, pendingErase, hash }, brushes, des
      }
      return svgs;
  }
@@ -224,7 +235,7 @@ index b70a7db4915b60dcba289da24686d652256aa651..43473f8d9348492bfbe8a0e3ffef9e7d
  function renderMarker(brush) {
      const marker = setAttributes(createElement('marker'), {
          id: 'arrowhead-' + brush.key,
-@@ -265,12 +287,15 @@ const makeCustomBrush = (base, modifiers) => !modifiers
+@@ -265,12 +289,15 @@ const makeCustomBrush = (base, modifiers) => !modifiers
      ? base
      : {
          color: base.color,
