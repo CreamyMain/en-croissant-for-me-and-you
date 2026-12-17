@@ -78,7 +78,7 @@
     "withGlobalTauri": false,
     "windows": [
       {
-        "title": "En Croissant",
+        "title": "En Croissant (Unstable)",
         "visible": false,
         "decorations": true
       }

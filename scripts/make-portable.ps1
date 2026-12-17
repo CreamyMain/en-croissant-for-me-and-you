@@ -1,6 +1,7 @@
 # Builds En Croissant and packs it as a portable zip for Windows:
 #   pnpm portable
-# The result is src-tauri/target/portable/En-Croissant-<version>-portable.zip.
+# The result is src-tauri/target/portable/En-Croissant-<version>-portable.zip,
+# or En-Croissant-<version>-unstable-portable.zip on the unstable branch.
 # Unzip it anywhere the user can write to (Desktop, Documents, a USB stick) and
 # run en-croissant.exe.
 #
@@ -13,6 +14,19 @@ $root = Resolve-Path "$PSScriptRoot\.."
 $target = Join-Path $root 'src-tauri\target'
 $release = Join-Path $target 'release'
 $version = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+
+# Stable (master) or the unstable sister build: src/utils/channel.ts says which.
+# Master has no such file, so it is always stable.
+$channelFile = Join-Path $root 'src\utils\channel.ts'
+$unstable = (Test-Path $channelFile) -and
+    ((Get-Content $channelFile -Raw) -match 'RELEASE_CHANNEL[^=]*=\s*"unstable"')
+$suffix = if ($unstable) { '-unstable' } else { '' }
+$appName = if ($unstable) { 'En Croissant (Unstable)' } else { 'En Croissant' }
+$unstableNote = if ($unstable) {
+    "`r`nThis is the unstable build, with experimental features. It shares settings,`r`n" +
+    "databases and engines with the stable En Croissant, so only one of the two can`r`n" +
+    "be open at a time. Your own pieces and icons are kept separately for each."
+} else { '' }
 
 # Microsoft's C++ runtime DLLs, so the app starts on PCs without the
 # Visual C++ Redistributable. Copied from Visual Studio into target/windows-runtime.
@@ -38,7 +52,7 @@ foreach ($item in $required) {
 }
 
 $portableRoot = Join-Path $target 'portable'
-$appDir = Join-Path $portableRoot 'En Croissant'
+$appDir = Join-Path $portableRoot $appName
 if (Test-Path $appDir) { Remove-Item -Recurse -Force $appDir }
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 
@@ -70,7 +84,7 @@ new files are picked up.
 "@ | Set-Content -Encoding utf8 (Join-Path $custom 'README.txt')
 
 @"
-En Croissant $version (portable)
+$appName $version (portable)
 ================================
 
 1. Unzip this folder somewhere you can write to, such as Desktop or Documents
@@ -81,9 +95,10 @@ If Windows shows "Windows protected your PC", click "More info", then "Run anywa
 
 Your own piece sets and move icons go in the "custom" folder (see the README there).
 Settings, databases and engines are saved in %APPDATA%\org.encroissant.app.
+$unstableNote
 "@ | Set-Content -Encoding utf8 (Join-Path $appDir 'README.txt')
 
-$zip = Join-Path $portableRoot "En-Croissant-$version-portable.zip"
+$zip = Join-Path $portableRoot "En-Croissant-$version$suffix-portable.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $appDir -DestinationPath $zip -CompressionLevel Optimal
 

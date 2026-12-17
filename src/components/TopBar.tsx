@@ -1,4 +1,5 @@
 import {
+  Badge,
   Box,
   Button,
   Center,
@@ -10,6 +11,7 @@ import {
 } from "@mantine/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useState } from "react";
+import { RELEASE_CHANNEL } from "@/utils/channel";
 import classes from "./TopBar.module.css";
 
 const appWindow = getCurrentWebviewWindow();
@@ -166,6 +168,11 @@ function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
               </Menu>
             ))}
           </Group>
+          {RELEASE_CHANNEL === "unstable" && (
+            <Badge size="xs" color="orange" variant="light" data-tauri-drag-region>
+              Unstable
+            </Badge>
+          )}
         </Group>
       </Box>
       <Box>
