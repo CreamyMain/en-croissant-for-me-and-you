@@ -18,7 +18,9 @@ import { makeSan, parseSan } from "chessops/san";
 import { commands, type Outcome, type Score, type Token } from "@/bindings";
 import { ANNOTATION_INFO, isBasicAnnotation, NAG_INFO } from "./annotation";
 import { parseSanOrUci, positionFromFen } from "./chessops";
+import { estimateRating, GAME_PHASES, type GamePhase, phaseAccuracy, phaseAt } from "./gameRating";
 import { harmonicMean, isPrefix, mean } from "./misc";
+import { getGamePhases } from "./phase";
 import { formatScore, getAccuracy, getCPLoss, INITIAL_SCORE, resolveMateScore } from "./score";
 import {
     createNode,
@@ -634,9 +636,26 @@ export function getGameStats(root: TreeNode) {
         white: [],
         black: [],
     };
+    // For the game rating: centipawn loss on moves outside the opening book.
+    const ratedLosses: ColorMap<number[]> = { white: [], black: [] };
+    const phaseAccuracies: Record<GamePhase, ColorMap<number[]>> = {
+        opening: { white: [], black: [] },
+        middlegame: { white: [], black: [] },
+        endgame: { white: [], black: [] },
+    };
+
+    const mainLine: TreeNode[] = [root];
+    for (let n = root; n.children.length > 0; n = n.children[0]) mainLine.push(n.children[0]);
+    const boards = mainLine.map((n) => positionFromFen(n.fen)[0]);
+    const phases = boards.every((b) => b !== null)
+        ? getGamePhases(boards as Chess[])
+        : { middlegamePly: null, endgamePly: null };
+
     let node = root;
+    let ply = 0;
     while (node.children.length > 0) {
         node = node.children[0];
+        ply++;
         for (const annotation of node.annotations) {
             if (isBasicAnnotation(annotation)) {
                 if (node.halfMoves % 2 === 1) {
@@ -655,8 +674,12 @@ export function getGameStats(root: TreeNode) {
         const score = node.score && resolveMateScore(node.score.value, node.fen);
         if (score) evaluatedMoves++;
         if (score && prevScore) {
-            cplosses[color].push(getCPLoss(prevScore, score, color));
-            accuracies[color].push(getAccuracy(prevScore, score, color));
+            const cploss = getCPLoss(prevScore, score, color);
+            const accuracy = getAccuracy(prevScore, score, color);
+            cplosses[color].push(cploss);
+            accuracies[color].push(accuracy);
+            if (moveClass !== "book") ratedLosses[color].push(cploss);
+            phaseAccuracies[phaseAt(ply, phases)][color].push(accuracy);
         }
         prevScore = score;
     }
@@ -676,6 +699,17 @@ export function getGameStats(root: TreeNode) {
         blackAnnotations,
         whiteClasses,
         blackClasses,
+        whiteRating: estimateRating(ratedLosses.white),
+        blackRating: estimateRating(ratedLosses.black),
+        phaseAccuracy: Object.fromEntries(
+            GAME_PHASES.map((phase) => [
+                phase,
+                {
+                    white: phaseAccuracy(phaseAccuracies[phase].white),
+                    black: phaseAccuracy(phaseAccuracies[phase].black),
+                },
+            ]),
+        ) as Record<GamePhase, ColorMap<number | null>>,
     };
 }
 

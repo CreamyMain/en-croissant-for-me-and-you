@@ -8,6 +8,7 @@ import {
   Stack,
   Table,
   Text,
+  Tooltip,
 } from "@mantine/core";
 import { IconRefresh, IconZoomCheck } from "@tabler/icons-react";
 import equal from "fast-deep-equal";
@@ -23,6 +24,7 @@ import { activeTabAtom, currentReportModalOpenAtom } from "@/state/atoms";
 import MoveClassIcon, { useMoveClassLabel } from "@/components/common/MoveClassIcon";
 import { MOVE_CLASS_INFO, MOVE_CLASSES } from "@/utils/moveClass";
 import { getGameStats, getMainLine } from "@/utils/chess";
+import { GAME_PHASES, type GamePhase } from "@/utils/gameRating";
 
 import ReportModal from "./ReportModal";
 
@@ -105,10 +107,21 @@ function ReportPanel() {
         </Group>
         {hasScores && (
           <SimpleGrid cols={2} spacing="xs">
-            <AccuracyCard side="white" accuracy={stats.whiteAccuracy} cpl={stats.whiteCPL} />
-            <AccuracyCard side="black" accuracy={stats.blackAccuracy} cpl={stats.blackCPL} />
+            <AccuracyCard
+              side="white"
+              accuracy={stats.whiteAccuracy}
+              cpl={stats.whiteCPL}
+              rating={stats.whiteRating}
+            />
+            <AccuracyCard
+              side="black"
+              accuracy={stats.blackAccuracy}
+              cpl={stats.blackCPL}
+              rating={stats.blackRating}
+            />
           </SimpleGrid>
         )}
+        {hasScores && !inProgress && <PhaseTable phaseAccuracy={stats.phaseAccuracy} />}
 
         {hasScores || inProgress ? (
           <Paper withBorder p="sm">
@@ -212,7 +225,63 @@ const GameStats = memo(
     equal(prev.whiteClasses, next.whiteClasses) && equal(prev.blackClasses, next.blackClasses),
 );
 
-function AccuracyCard({ side, cpl, accuracy }: { side: Side; cpl: number; accuracy: number }) {
+function PhaseTable({ phaseAccuracy }: { phaseAccuracy: Stats["phaseAccuracy"] }) {
+  const { t } = useTranslation();
+  const phaseLabel = (phase: GamePhase) =>
+    phase === "opening"
+      ? t("Board.Analysis.Opening")
+      : phase === "middlegame"
+        ? t("Board.Analysis.Middlegame")
+        : t("Board.Analysis.Endgame");
+  return (
+    <Paper withBorder px="xs" py={4}>
+      <Table verticalSpacing={3} horizontalSpacing={4}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t("Board.Analysis.Phase")}</Table.Th>
+            <Table.Th ta="center" w="23%">
+              {t("Common.WHITE")}
+            </Table.Th>
+            <Table.Th ta="center" w="23%">
+              {t("Common.BLACK")}
+            </Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {GAME_PHASES.map((phase) => (
+            <Table.Tr key={phase}>
+              <Table.Th scope="row">
+                <Text size="sm">{phaseLabel(phase)}</Text>
+              </Table.Th>
+              {(["white", "black"] as const).map((side) => {
+                const accuracy = phaseAccuracy[phase][side];
+                return (
+                  <Table.Td key={side} ta="center">
+                    <Text size="sm" c={accuracy === null ? "dimmed" : undefined}>
+                      {accuracy === null ? "–" : `${accuracy.toFixed(1)}%`}
+                    </Text>
+                  </Table.Td>
+                );
+              })}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Paper>
+  );
+}
+
+function AccuracyCard({
+  side,
+  cpl,
+  accuracy,
+  rating,
+}: {
+  side: Side;
+  cpl: number;
+  accuracy: number;
+  rating: number | null;
+}) {
   const { t } = useTranslation();
   const player = side === "white" ? t("Common.WHITE") : t("Common.BLACK");
   return (
@@ -251,6 +320,18 @@ function AccuracyCard({ side, cpl, accuracy }: { side: Side; cpl: number; accura
             <Text size="xs" c="dimmed">
               {cpl.toFixed(1)} ACPL
             </Text>
+            {rating !== null && (
+              <Tooltip label={t("Board.Analysis.GameRating.Desc")} withArrow>
+                <Group gap={4} align="baseline" w="fit-content">
+                  <Text size="sm" fw={700} lh={1}>
+                    {rating}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t("Board.Analysis.GameRating")}
+                  </Text>
+                </Group>
+              </Tooltip>
+            )}
           </>
         ) : (
           <Text size="sm" c="dimmed">
