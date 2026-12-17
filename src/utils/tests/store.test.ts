@@ -618,3 +618,31 @@ test("addAnalysis labels a checkmating last move as Best", () => {
     expect(mate.san).toBe("Qh4#");
     expect(mate.moveClass).toBe("best");
 });
+
+test("addAnalysis keeps a novelty mark alongside the move label", () => {
+    store.setState(defaultTree());
+    store.getState().makeMoves({ payload: ["e4", "e5", "Nf3"], mainline: true });
+
+    const entry = (san: string, novelty = false) => ({
+        best: [
+            {
+                depth: 1,
+                multipv: 1,
+                nodes: 1,
+                score: { value: { type: "cp" as const, value: 30 }, wdl: null },
+                nps: 1000,
+                sanMoves: [san],
+                uciMoves: [],
+            },
+        ],
+        novelty,
+        is_sacrifice: false,
+    });
+    // The reference database marks Nf3 as the first move it has not seen.
+    store.getState().addAnalysis([entry("e4"), entry("e5"), entry("Nf3"), entry("Nc6", true)]);
+
+    const nf3 = store.getState().root.children[0].children[0].children[0];
+    expect(nf3.san).toBe("Nf3");
+    expect(nf3.annotations).toContain("N");
+    expect(nf3.moveClass).toBe("best");
+});

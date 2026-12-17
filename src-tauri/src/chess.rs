@@ -497,6 +497,34 @@ pub async fn analyze_game(
     state: tauri::State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<Vec<MoveAnalysis>, Error> {
+    let result = run_game_analysis(
+        id.clone(),
+        engine,
+        go_mode,
+        options,
+        uci_options,
+        state.clone(),
+        app.clone(),
+    )
+    .await;
+    if result.is_err() {
+        // Mark the report as finished so the progress button does not stay
+        // stuck on "Generating report" after the engine fails.
+        state.analysis_cancel_flags.remove(&id);
+        let _ = update_progress(&state.progress_state, &app, id, 100.0, true);
+    }
+    result
+}
+
+async fn run_game_analysis(
+    id: String,
+    engine: String,
+    go_mode: GoMode,
+    options: AnalysisOptions,
+    uci_options: Vec<EngineOption>,
+    state: tauri::State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<Vec<MoveAnalysis>, Error> {
     let cancel_flag = Arc::new(AtomicBool::new(false));
     state
         .analysis_cancel_flags
