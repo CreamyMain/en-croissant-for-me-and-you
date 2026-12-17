@@ -152,10 +152,18 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
                 };
             }),
         goToPrevious: () =>
-            set((state) => ({
-                ...state,
-                position: state.position.slice(0, -1),
-            })),
+            set((state) => {
+                if (state.position.length === 0) return state;
+                // Play the sound of the move being taken back.
+                const san = getNodeAtPath(state.root, state.position)?.san;
+                if (san) {
+                    playSound(san.includes("x"), san.includes("+"));
+                }
+                return {
+                    ...state,
+                    position: state.position.slice(0, -1),
+                };
+            }),
 
         goToAnnotation: (annotation, color) =>
             set(
