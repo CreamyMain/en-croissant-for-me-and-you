@@ -20,6 +20,7 @@ import BoardGame from "../boards/BoardGame";
 import { TreeStateProvider } from "../common/TreeStateContext";
 import Puzzles from "../puzzles/Puzzles";
 import { BoardTab } from "./BoardTab";
+import BrowserTab from "./BrowserTab";
 import ConfirmChangesModal from "./ConfirmChangesModal";
 import NewTabHome from "./NewTabHome";
 
@@ -80,6 +81,10 @@ export default function BoardsPage() {
         startTransition(() => setTabs((prev) => prev.filter((tab) => tab.value !== value)));
         unwrap(await commands.killEngines(value));
         await commands.abortGame(`${value}-game`);
+        if (closedTab.type === "browser") {
+          await commands.browserClose(value);
+          sessionStorage.removeItem(`browser-url-${value}`);
+        }
       }
     },
     [atomStore, pendingClose, setTabs, setActiveTab],
@@ -389,6 +394,7 @@ function TabSwitch({ tab }: { tab: Tab }) {
             <BoardAnalysis />
           </TreeStateProvider>
         ))
+        .with("browser", () => <BrowserTab id={tab.value} />)
         .with("puzzles", () => (
           <TreeStateProvider id={tab.value}>
             <Mosaic<ViewId>

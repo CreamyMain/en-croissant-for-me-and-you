@@ -35,6 +35,7 @@ import {
   IconPuzzle,
   IconTarget,
   IconTargetArrow,
+  IconWorld,
 } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import dayjs from "dayjs";
@@ -225,6 +226,13 @@ export default function NewTabHome({ id }: { id: string }) {
       label: t("Home.Card.Puzzle.Button"),
       onClick: () => updateTab(t("Home.PuzzleTraining"), "puzzles"),
     },
+    {
+      icon: <IconWorld size={60} />,
+      title: t("Home.Card.ChessCom.Title"),
+      description: t("Home.Card.ChessCom.Desc"),
+      label: t("Home.Card.ChessCom.Button"),
+      onClick: () => updateTab("Chess.com", "browser"),
+    },
   ];
 
   return (
@@ -237,7 +245,7 @@ export default function NewTabHome({ id }: { id: string }) {
       />
       <CreateRepertoireModal opened={openRepertoireModal} setOpened={setOpenRepertoireModal} />
       <Stack gap="lg" pt="sm">
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 3, xl: 6 }}>
           {cards.map((card) => (
             <Card
               className={classes.actionCard}

@@ -3,6 +3,7 @@
     windows_subsystem = "windows"
 )]
 
+mod browser;
 mod chess;
 mod db;
 mod engine;
@@ -187,7 +188,12 @@ fn main() {
             get_progress,
             clear_progress,
             get_sound_server_port,
-            get_custom_dir
+            get_custom_dir,
+            browser::browser_show,
+            browser::browser_set_bounds,
+            browser::browser_hide,
+            browser::browser_close,
+            browser::browser_navigate
         ))
         .events(tauri_specta::collect_events!(
             BestMovesPayload,
