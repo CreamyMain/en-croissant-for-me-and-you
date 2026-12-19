@@ -1,7 +1,7 @@
 import { Chess, parseUci } from "chessops";
 import { makeFen } from "chessops/fen";
 import { parseSan } from "chessops/san";
-import { beforeEach, expect, test } from "vitest";
+import { describe, beforeEach, expect, test } from "vitest";
 import { createTreeStore } from "@/state/store/tree";
 import { createNode, defaultTree, type TreeState } from "@/utils/treeReducer";
 
@@ -683,4 +683,48 @@ test("addLines adds nothing when any move is illegal", () => {
     const { root } = store.getState();
     expect(() => store.getState().addLines([["e4", "c6"], ["e4", "Ke7", "d4"], ["Qh5"]])).toThrow();
     expect(store.getState().root).toBe(root);
+});
+
+describe("drawing while practicing", () => {
+    const saved = { brush: "green", orig: "e4", dest: "d5" } as const;
+    const drawn = { brush: "yellow", orig: "g1", dest: "f3" } as const;
+
+    function practice() {
+        const tree = treeE4D5();
+        tree.root.children[0].shapes = [saved];
+        store.setState({ ...tree, position: [0], dirty: false });
+        store.getState().setPracticeShapes([]);
+    }
+
+    test("keeps drawings out of the repertoire", () => {
+        practice();
+        store.getState().setShapes([drawn]);
+        expect(store.getState().practiceShapes).toEqual([drawn]);
+        expect(store.getState().currentNode().shapes).toEqual([saved]);
+        expect(store.getState().dirty).toBe(false);
+    });
+
+    test("drawing the same arrow again removes it", () => {
+        practice();
+        store.getState().setShapes([drawn]);
+        store.getState().setShapes([drawn]);
+        expect(store.getState().practiceShapes).toEqual([]);
+    });
+
+    test("erasing leaves the repertoire's own arrows alone", () => {
+        practice();
+        store.getState().setShapes([drawn]);
+        store.getState().clearShapes();
+        expect(store.getState().practiceShapes).toEqual([]);
+        expect(store.getState().currentNode().shapes).toEqual([saved]);
+        expect(store.getState().dirty).toBe(false);
+    });
+
+    test("drawings are saved again once practice ends", () => {
+        practice();
+        store.getState().setPracticeShapes(null);
+        store.getState().setShapes([drawn]);
+        expect(store.getState().currentNode().shapes).toEqual([saved, drawn]);
+        expect(store.getState().dirty).toBe(true);
+    });
 });

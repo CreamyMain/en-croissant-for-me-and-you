@@ -12,7 +12,7 @@ import { useLoaderData } from "@tanstack/react-router";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import type { Piece } from "chessops";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import {
@@ -141,6 +141,15 @@ function BoardAnalysis() {
       setPracticePath(null);
     }
   }, [practicing, setPracticePath]);
+
+  // Drawings made while practicing last until the position changes. A layout
+  // effect, so that they never flash on the next position.
+  const drawingForPractice = practicing && practiceState.phase !== "idle";
+  const position = useStore(store, (s) => s.position);
+  const setPracticeShapes = useStore(store, (s) => s.setPracticeShapes);
+  useLayoutEffect(() => {
+    setPracticeShapes(drawingForPractice ? [] : null);
+  }, [drawingForPractice, position, setPracticeShapes]);
 
   useHotkeys([
     [keyMap.SAVE_FILE.keys, () => userSaveFile()],
