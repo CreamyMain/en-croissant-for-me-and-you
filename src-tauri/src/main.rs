@@ -67,7 +67,8 @@ use crate::{
     },
     fs::{download_file, file_exists, get_custom_dir, get_file_metadata},
     opening::{
-        get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_opening_name,
+        get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_learnable_openings,
+        search_opening_name,
     },
 };
 use std::sync::atomic::AtomicBool;
@@ -136,6 +137,7 @@ fn main() {
             get_engine_logs,
             memory_size,
             get_puzzle,
+            search_learnable_openings,
             search_opening_name,
             get_opening_from_fen,
             get_opening_from_fens,

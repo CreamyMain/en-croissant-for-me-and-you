@@ -111,7 +111,15 @@ test("a transposed leaf is never offered as a gap", async () => {
     const start = [paths[0][0]];
     const result = await computeTreeCoverage(root, "white", "db", 20, start);
     expect(result.coverageMap.get(paths[0].join(","))).toBe(0.5);
-    const next = findNextGap(root, start, "white", result.coverageMap, result.gamesMap, 20);
+    const next = findNextGap(
+        root,
+        start,
+        "white",
+        result.coverageMap,
+        result.gamesMap,
+        result.missingGamesMap,
+        20,
+    );
     const biggest = findBiggestGap(
         root,
         "white",
@@ -135,4 +143,47 @@ test("a line that repeats its own position finishes", async () => {
     const { root } = buildTree(["Nf3 Nf6 Ng1 Ng8"]);
     const { coverageMap } = await computeTreeCoverage(root, "white", "db", 20);
     expect(coverageMap.get("")).toBe(0);
+});
+
+const CARO = {
+    "e4 c6": { d4: 80, Nc3: 20 },
+    "e4 c6 d4": { d5: 100 },
+    "e4 c6 d4 d5": { Nc3: 100 },
+    "e4 c6 d4 d5 Nc3": { dxe4: 100 },
+    "e4 c6 Nc3": { d5: 100 },
+    "e4 c6 Nc3 d5": { d4: 100 },
+};
+
+async function gapsOf(lines: string[]) {
+    const { root } = buildTree(lines);
+    const start = [0, 0];
+    const { coverageMap, gamesMap, missingGamesMap } = await computeTreeCoverage(
+        root,
+        "black",
+        "db",
+        20,
+        start,
+    );
+    const args = ["black", coverageMap, gamesMap, missingGamesMap, 20] as const;
+    return {
+        coverage: coverageMap.get("0,0"),
+        next: findNextGap(root, start, ...args),
+        biggest: findBiggestGap(root, ...args, start),
+    };
+}
+
+test("a missing reply that transposes into an answered position is covered", async () => {
+    games(CARO);
+    expect(await gapsOf(["e4 c6 d4 d5 Nc3 dxe4", "e4 c6 Nc3 d5"])).toEqual({
+        coverage: 1,
+        next: null,
+        biggest: null,
+    });
+});
+
+test("a gap behind a transposition is reported where it can be filled", async () => {
+    games({ ...CARO, "e4 c6 d4 d5 Nc3 dxe4": { Nxe4: 100 } });
+    const { next, biggest } = await gapsOf(["e4 c6 d4 d5 Nc3 dxe4", "e4 c6 Nc3 d5"]);
+    expect(next).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(biggest).toEqual([0, 0, 0, 0, 0, 0]);
 });

@@ -28,6 +28,7 @@ import { useProgress } from "@/hooks/useProgress";
 import { activeTabAtom, gmSourceDbAtom, referenceDbAtom, tabsAtom } from "@/state/atoms";
 import {
   commonStart,
+  hasNewMoves,
   lineFens,
   type MyPosition,
   type Size,
@@ -106,7 +107,7 @@ function OpeningLearner({
   const active = starts !== null;
   useEffect(() => onActiveChange?.(active), [active, onActiveChange]);
 
-  const { plan, status, unsound, failed, lichessUnavailable, retry } = useOpeningPlan({
+  const { runId, plan, status, unsound, failed, lichessUnavailable, retry } = useOpeningPlan({
     id,
     db,
     root,
@@ -116,7 +117,7 @@ function OpeningLearner({
     gapPath,
     choices,
   });
-  const { progress } = useProgress(id);
+  const { progress } = useProgress(runId);
 
   const toLearn = useMemo(
     () => plan?.positions.filter((position) => !position.fromRepertoire) ?? [],
@@ -129,6 +130,8 @@ function OpeningLearner({
     () => groupByName(toLearn),
     { keepPreviousData: true },
   );
+
+  const canAdd = useMemo(() => plan !== null && hasNewMoves(root, plan.lines), [plan, root]);
 
   function add() {
     if (!plan || !starts) return;
@@ -214,8 +217,11 @@ function OpeningLearner({
           </Alert>
         )}
         {active && !plan && !failed && (
-          <Group justify="center" py="md">
+          <Group justify="center" py="md" gap="xs">
             <Loader size="sm" />
+            <Text fz="xs" c="dimmed">
+              {t("Board.Practice.Build.LookingUp")}
+            </Text>
           </Group>
         )}
 
@@ -233,7 +239,11 @@ function OpeningLearner({
                 </Text>
               </Group>
             ) : (
-              <Text fz="sm">{t("Board.Practice.Build.NoNewMoves")}</Text>
+              <Text fz="sm">
+                {canAdd
+                  ? t("Board.Practice.Build.OnlyLinks")
+                  : t("Board.Practice.Build.NoNewMoves")}
+              </Text>
             )}
             {lichessUnavailable && (
               <Text fz="xs" c="yellow">
@@ -276,7 +286,7 @@ function OpeningLearner({
                   : t("Board.Practice.Build.PartlyChecked")}
               </Text>
             )}
-            <Button size="xs" onClick={add} disabled={status === null || toLearn.length === 0}>
+            <Button size="xs" onClick={add} disabled={status === null || !canAdd}>
               {t("Board.Practice.Build.AddToRepertoire")}
             </Button>
           </>
@@ -292,12 +302,11 @@ function OpeningSelect({ onChange }: { onChange: (starts: string[][] | null) => 
   const [name, setName] = useState<string | null>(null);
   const [query] = useDebouncedValue(search.trim(), 150);
   const { data, isLoading } = useSWRImmutable(
-    query ? ["search_opening_name", query] : null,
-    async ([, query]) => unwrap(await commands.searchOpeningName(query)),
+    query ? ["search-learnable-openings", query] : null,
+    ([, query]) => commands.searchLearnableOpenings(query),
     { keepPreviousData: true },
   );
-  // The same name can belong to several move orders.
-  const names = [...new Set([...(name ? [name] : []), ...(data ?? []).map((o) => o.name)])];
+  const names = [...new Set([...(name ? [name] : []), ...(data ?? [])])];
 
   async function pick(next: string | null) {
     setName(next);
@@ -312,6 +321,9 @@ function OpeningSelect({ onChange }: { onChange: (starts: string[][] | null) => 
       placeholder={t("Board.Practice.Build.OpeningSearch")}
       aria-label={t("Board.Practice.Build.LearnOpening")}
       data={names}
+      nothingFoundMessage={
+        query && !isLoading ? t("Board.Practice.Build.NoOpeningFound") : undefined
+      }
       filter={({ options }) => options}
       value={name}
       onChange={pick}
@@ -398,20 +410,25 @@ function FamousMoves({ fen }: { fen: string }) {
   const { t } = useTranslation();
   const gmSource = useAtomValue(gmSourceDbAtom);
   const referenceDb = useAtomValue(referenceDbAtom);
-  const file = gmSource ?? referenceDb;
+  const files = [gmSource, referenceDb].filter((file) => file !== null);
   const { data, error, isLoading } = useSWRImmutable(
-    file ? ["famous-moves", file, fen] : null,
-    async ([, file, fen]) => {
-      const result = await commands.famousMoves(file, fen);
-      if (result.status === "error") throw new Error(result.error);
-      return result.data;
+    files.length > 0 ? ["famous-moves", fen, ...files] : null,
+    async ([, fen, ...files]) => {
+      let error = "";
+      // The source may have been deleted since the GM database was built.
+      for (const file of files) {
+        const result = await commands.famousMoves(file, fen);
+        if (result.status === "ok") return { ...result.data, file };
+        error = result.error;
+      }
+      throw new Error(error);
     },
   );
   const navigate = useNavigate();
   const setTabs = useSetAtom(tabsAtom);
   const setActiveTab = useSetAtom(activeTabAtom);
 
-  if (!file) return null;
+  if (files.length === 0) return null;
   if (isLoading) return <Loader size="xs" />;
   if (error || !data) {
     return (
@@ -426,6 +443,7 @@ function FamousMoves({ fen }: { fen: string }) {
     players.set(player, [...(players.get(player) ?? []), `${san} (${total})`]);
   }
 
+  const { file } = data;
   function open(game: NormalizedGame) {
     createTab({
       tab: { name: `${game.white} - ${game.black}`, type: "analysis" },
@@ -433,7 +451,7 @@ function FamousMoves({ fen }: { fen: string }) {
       setActiveTab,
       pgn: game.moves,
       headers: game,
-      gameOrigin: { kind: "database", database: file!, gameId: game.id },
+      gameOrigin: { kind: "database", database: file, gameId: game.id },
     });
     navigate({ to: "/" });
   }

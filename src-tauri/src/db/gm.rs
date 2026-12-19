@@ -41,7 +41,7 @@ pub async fn build_gm_database(
     destination: PathBuf,
     state: tauri::State<'_, AppState>,
 ) -> Result<i32, Error> {
-    let pool = get_duckdb_pool(&state, &source)?;
+    let pool = existing_duckdb_pool(&state, &source)?;
     tokio::task::spawn_blocking(move || {
         let db = pool.get()?;
         let ids = gm_ids(&db)?;
@@ -59,7 +59,7 @@ pub async fn famous_moves(
     fen: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<FamousMoves, Error> {
-    let pool = get_duckdb_pool(&state, &file)?;
+    let pool = existing_duckdb_pool(&state, &file)?;
     tokio::task::spawn_blocking(move || query_famous_moves(&*pool.get()?, &fen))
         .await
         .map_err(|err| std::io::Error::other(err.to_string()))?

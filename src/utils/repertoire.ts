@@ -1,3 +1,6 @@
+import { makeFen } from "chessops/fen";
+import { parseSan } from "chessops/san";
+import { positionFromFen } from "./chessops";
 import { searchPosition } from "./db";
 import { getNodeAtPath, type TreeNode, treeIterator } from "./treeReducer";
 import { TreeStoreState } from "@/state/store/tree";
@@ -110,6 +113,19 @@ export async function computeTreeCoverage(
         return coverage;
     }
 
+    /** Coverage of the position after a move, if the tree answers it anywhere. */
+    async function computeAfter(fen: string, san: string): Promise<number | null> {
+        const [pos] = positionFromFen(fen);
+        const move = pos && parseSan(pos, san);
+        if (!move) return null;
+        pos.play(move);
+        const key = positionKey(makeFen(pos.toSetup()));
+        const elsewhere = expanded.get(key);
+        if (!elsewhere || inProgress.has(key)) return null;
+        if (!answered.has(key)) await compute(elsewhere.node, elsewhere.path);
+        return answered.get(key)!.coverage;
+    }
+
     async function computeNode(node: TreeNode, path: number[]): Promise<number> {
         const pathKey = path.join(",");
 
@@ -125,15 +141,6 @@ export async function computeTreeCoverage(
         const isOpponentTurn = node.halfMoves % 2 !== userParity;
 
         if (isOpponentTurn) {
-            if (node.children.length === 0) {
-                const partialCoverage = Math.min(minGames / totalGames, 1);
-                coverageMap.set(pathKey, partialCoverage);
-                const maxMissing = dbMoves
-                    .filter((m) => m.games >= minGames)
-                    .reduce((max, m) => Math.max(max, m.games), 0);
-                missingGamesMap.set(pathKey, maxMissing);
-                return partialCoverage;
-            }
             const significantMoves = dbMoves.filter((m) => m.games >= minGames);
             const significantTotal = significantMoves.reduce((acc, m) => acc + m.games, 0);
 
@@ -155,10 +162,17 @@ export async function computeTreeCoverage(
                     ]);
                     coverage += frequency * childCoverage;
                 } else {
-                    if (dbMove.games > maxMissingChildGames) {
+                    // The reply may lead to a position answered elsewhere.
+                    const known = await computeAfter(node.fen, dbMove.move);
+                    if (known !== null) {
+                        coverage += (dbMove.games / significantTotal) * known;
+                    } else if (dbMove.games > maxMissingChildGames) {
                         maxMissingChildGames = dbMove.games;
                     }
                 }
+            }
+            if (node.children.length === 0) {
+                coverage = Math.max(coverage, Math.min(minGames / totalGames, 1));
             }
             coverageMap.set(pathKey, coverage);
             missingGamesMap.set(pathKey, maxMissingChildGames);
@@ -186,6 +200,7 @@ export function findNextGap(
     userColor: "white" | "black",
     coverageMap: Map<string, number>,
     gamesMap: Map<string, number>,
+    missingGamesMap: Map<string, number>,
     minGames: number,
 ): number[] | null {
     const userParity = userColor === "white" ? 0 : 1;
@@ -214,7 +229,9 @@ export function findNextGap(
                 return path;
             }
 
-            if (!isUserTurn) {
+            // With every reply present, the missing coverage lies deeper or
+            // behind a transposition, and is reported there.
+            if (!isUserTurn && (missingGamesMap.get(pathKey) ?? 0) > 0) {
                 return path;
             }
         }
@@ -266,7 +283,7 @@ export function findBiggestGap(
             let isGap = false;
             if (isUserTurn && node.children.length === 0) {
                 isGap = true;
-            } else if (!isUserTurn && !childHasGap) {
+            } else if (!isUserTurn && !childHasGap && missing > 0) {
                 isGap = true;
             }
 

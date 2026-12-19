@@ -10,6 +10,7 @@ import {
     commonStart,
     expandOpening,
     fixedMoves,
+    hasNewMoves,
     type Lookup,
     type LookupResult,
     type LearnPlan,
@@ -462,4 +463,27 @@ test("training includes a Start position where it is the learner's move", async 
     }
     expect(buildFromTree(root, "white", [0, 0]).map((c) => c.answer)).toEqual(["Nf3"]);
     expect(buildFromTree(root, "white", []).map((c) => c.answer)).toEqual(["Nf3"]);
+});
+
+test("filling a gap keeps every reply that made it one, however rare", async () => {
+    const table = {
+        "e4 c6": { d4: 19_900, a3: 100, h3: 40 },
+        "e4 c6 d4": { d5: 100, g6: 10 },
+        "e4 c6 a3": { d5: 100 },
+        "e4 c6 h3": { d5: 100 },
+        "e4 c6 d4 d5": { Nc3: 9_940, a4: 60 },
+    };
+    const plan = await caro(table, { size: "deep", keepGames: 50 });
+    expect(plan.positions.map((p) => p.line.at(-1))).toEqual(["d4", "a3"]);
+});
+
+test("knows whether lines add anything to a tree", () => {
+    const { root } = defaultTree();
+    expect(hasNewMoves(root, [["e4"]])).toBe(true);
+    const [pos] = positionFromFen(root.fen);
+    root.children.push(
+        createNode({ fen: fenAfter("e4"), move: parseSan(pos!, "e4")!, san: "e4", halfMoves: 1 }),
+    );
+    expect(hasNewMoves(root, [["e4"]])).toBe(false);
+    expect(hasNewMoves(root, [["e4"], ["e4", "c6"]])).toBe(true);
 });

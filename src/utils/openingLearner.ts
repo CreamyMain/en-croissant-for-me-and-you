@@ -83,7 +83,8 @@ const keyOf = (position: Chess) => positionKey(fenOf(position));
  *
  * `fixed` holds moves already in the repertoire, `choices` the learner's picks
  * between close calls, and `rejected` moves the engine turned down. Lines stop
- * on reaching a position in `answeredElsewhere`.
+ * on reaching a position in `answeredElsewhere`. When filling a gap, replies
+ * with at least `keepGames` games are what made it one, so all are kept.
  */
 export async function expandOpening({
     starts,
@@ -94,6 +95,7 @@ export async function expandOpening({
     choices = new Map(),
     rejected = new Map(),
     answeredElsewhere = new Set(),
+    keepGames = Infinity,
     signal,
 }: {
     starts: string[][];
@@ -104,6 +106,7 @@ export async function expandOpening({
     choices?: Map<string, string>;
     rejected?: Map<string, Set<string>>;
     answeredElsewhere?: Set<string>;
+    keepGames?: number;
     signal?: AbortSignal;
 }): Promise<LearnPlan> {
     const { oneIn } = SIZES[size];
@@ -134,6 +137,7 @@ export async function expandOpening({
         }),
     );
     signal?.throwIfAborted();
+    const startKeys = new Set(opened.map(({ position }) => keyOf(position)));
     const allGames = opened.reduce((sum, start) => sum + start.games, 0);
     const shared = commonStart(starts).length;
     for (const { line, position, games } of opened) {
@@ -224,7 +228,8 @@ export async function expandOpening({
                 if (!next) return;
                 replies.push({ key: keyOf(next), games: reply.games });
                 // Multiplied out so that exactly 1 in N is kept.
-                if (reach * reply.games * oneIn >= total - 1e-9) {
+                const common = reach * reply.games * oneIn >= total - 1e-9;
+                if (common || (startKeys.has(key) && reply.games >= keepGames)) {
                     arrive(next, [...line, reply.san], (reach * reply.games) / total, rank > 0);
                 }
             });
@@ -402,6 +407,14 @@ const LONDON = ["d4 d5 Nf3 Nf6 Bf4", "d4 Nf6 Nf3 g6 Bf4", "d4 Nf6 Nf3 e6 Bf4"];
 export function startsForOpening(name: string, pgn: string): string[][] {
     if (name === "London System") return LONDON.map((line) => line.split(" "));
     return [pgn.split(/\s+/).filter((token) => token && !/^\d+\./.test(token))];
+}
+
+/** Whether any line has a move the tree lacks. */
+export function hasNewMoves(root: TreeNode, lines: string[][]): boolean {
+    return lines.some((line) => {
+        let node: TreeNode | undefined = root;
+        return !line.every((san) => (node = node?.children.find((c) => c.san === san)));
+    });
 }
 
 /** The position after each move of a line. */

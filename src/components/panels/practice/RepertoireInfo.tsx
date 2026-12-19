@@ -240,8 +240,9 @@ function RepertoireInfo() {
   );
 
   const nextGap = useMemo(
-    () => findNextGap(root, position, orientation, coverageMap, gamesMap, minGames),
-    [root, position, orientation, coverageMap, gamesMap, minGames],
+    () =>
+      findNextGap(root, position, orientation, coverageMap, gamesMap, missingGamesMap, minGames),
+    [root, position, orientation, coverageMap, gamesMap, missingGamesMap, minGames],
   );
 
   const biggestGap = useMemo(

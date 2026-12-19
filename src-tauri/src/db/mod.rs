@@ -141,6 +141,26 @@ fn get_duckdb_pool(
     })
 }
 
+/// For commands that only read. Opening a missing file would create it, so a
+/// database deleted elsewhere would come back empty.
+fn existing_duckdb_pool(
+    state: &AppState,
+    path: &Path,
+) -> Result<Arc<Pool<DuckdbConnectionManager>>, Error> {
+    if !state
+        .duckdb_connection_pool
+        .contains_key(&duckdb_pool_key(path))
+        && !path.exists()
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("Database not found: {}", path.display()),
+        )
+        .into());
+    }
+    get_duckdb_pool(state, path)
+}
+
 /// None identifies a legacy SQLite database; current databases share one pool.
 fn database_pool(
     state: &AppState,
@@ -1726,6 +1746,21 @@ mod tests {
         get_or_create_database_pool(&state, &path, || panic!("Must reuse the open pool"))
             .unwrap()
             .unwrap();
+    }
+
+    #[test]
+    fn reading_a_missing_database_does_not_create_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("deleted.duckdb");
+        let state = AppState::default();
+        *state.aixchess_extension_path.lock().unwrap() =
+            Some("../aixchess.duckdb_extension".into());
+        assert!(existing_duckdb_pool(&state, &path).is_err());
+        assert!(!path.exists());
+
+        // Once open, the shared pool is used like any other.
+        get_duckdb_pool(&state, &path).unwrap();
+        assert!(existing_duckdb_pool(&state, &path).is_ok());
     }
 
     #[test]

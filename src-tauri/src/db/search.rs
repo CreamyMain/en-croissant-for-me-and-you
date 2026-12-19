@@ -15,7 +15,7 @@ use std::{
 
 use crate::{db::models::*, error::Error, AppState};
 
-use super::{duckdb_pool_key, get_duckdb_pool, Connection, GameQuery, Sides};
+use super::{duckdb_pool_key, existing_duckdb_pool, Connection, GameQuery, Sides};
 
 const POSITION_CACHE_CAPACITY: usize = 4096;
 
@@ -288,7 +288,7 @@ pub async fn search_position(
     }
 
     let reference_position = reference_position(&position_query.fen)?;
-    let db_pool = get_duckdb_pool(&state, &file)?;
+    let db_pool = existing_duckdb_pool(&state, &file)?;
     let where_sql = position_filters(&query);
     let key = position_cache_key(&reference_position, &where_sql);
     let entry = position_cache(&state, &file)
@@ -373,7 +373,7 @@ pub async fn is_position_in_db(
     let position = reference_position(&position_query.fen)?;
     let filters = position_filters(&query);
     let key = position_cache_key(&position, &filters);
-    let db_pool = get_duckdb_pool(&state, &file)?;
+    let db_pool = existing_duckdb_pool(&state, &file)?;
     let cache = position_cache(&state, &file);
     if let Some(stats) = cache
         .lock()

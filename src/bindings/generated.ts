@@ -100,6 +100,12 @@ async getPuzzle(file: string, minRating: number, maxRating: number, theme: strin
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Names of openings that can be learned, best match first.
+ */
+async searchLearnableOpenings(query: string) : Promise<string[]> {
+    return await TAURI_INVOKE("search_learnable_openings", { query });
+},
 async searchOpeningName(query: string) : Promise<Result<OutOpening[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("search_opening_name", { query }) };

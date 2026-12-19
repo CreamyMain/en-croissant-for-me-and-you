@@ -1,7 +1,7 @@
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type CheckedPosition, type CheckPosition, commands } from "@/bindings";
-import { enginesAtom, sessionsAtom } from "@/state/atoms";
+import { coverageMinGamesAtom, enginesAtom, sessionsAtom } from "@/state/atoms";
 import { searchPosition } from "@/utils/db";
 import { getMasterGames } from "@/utils/lichess/api";
 import {
@@ -69,6 +69,8 @@ async function checkWithEngine(
 }
 
 export type OpeningPlan = {
+    /** Engine progress is reported under this id. */
+    runId: string;
     plan: LearnPlan | null;
     /** Null until the engine check has finished or been given up. */
     status: CheckStatus | null;
@@ -78,6 +80,7 @@ export type OpeningPlan = {
 };
 
 const EMPTY: OpeningPlan = {
+    runId: "",
     plan: null,
     status: null,
     unsound: new Set(),
@@ -107,9 +110,11 @@ export function useOpeningPlan({
 }) {
     const engines = useAtomValue(enginesAtom);
     const sessions = useAtomValue(sessionsAtom);
+    const minGames = useAtomValue(coverageMinGamesAtom);
     const [state, setState] = useState(EMPTY);
     const [attempt, setAttempt] = useState(0);
     const verdicts = useRef<Verdicts>(new Map());
+    const runs = useRef(0);
 
     const local = (engines ?? []).flatMap((e) => (e.type === "local" ? [e] : []));
     const engine = (local.find((e) => /stockfish/i.test(e.name)) ?? local[0])?.path ?? null;
@@ -118,7 +123,7 @@ export function useOpeningPlan({
 
     // One source for each preview, so an unreachable Lichess is asked only once.
     const source = useMemo(() => {
-        const status = { unavailable: false };
+        const status = { unavailable: false, closed: false };
         const gm: Lookup = async (fen) => {
             const [openings] = await searchPosition(
                 { path: db, position: { fen, type_: "exact" } },
@@ -130,6 +135,8 @@ export function useOpeningPlan({
             return { moves, source: "gm" };
         };
         const masters: Lookup = async (fen) => {
+            // Failing one request also drops the rest of the queue.
+            if (status.closed) throw new Error("The preview was closed");
             const { moves } = await withTimeout(getMasterGames(fen, {}, token), LICHESS_TIMEOUT);
             return {
                 moves: moves.map((m) => ({ san: m.san, games: m.white + m.draws + m.black })),
@@ -143,7 +150,25 @@ export function useOpeningPlan({
     }, [db, token, starts, size, attempt]);
 
     useEffect(() => {
-        setState((current) => ({ ...(starts ? current : EMPTY), status: null, failed: false }));
+        source.status.closed = false;
+        return () => {
+            source.status.closed = true;
+        };
+    }, [source]);
+
+    const shownSource = useRef(source);
+    useEffect(() => {
+        // Only a new choice keeps the old plan on screen while it is replaced.
+        const keepPlan = starts !== null && shownSource.current === source;
+        shownSource.current = source;
+        // Each run has its own id, so cancelling one cannot affect the next.
+        const runId = `${id}-${runs.current++}`;
+        setState((current) => ({
+            ...(keepPlan ? current : EMPTY),
+            runId,
+            status: null,
+            failed: false,
+        }));
         if (!starts || !enginesReady) return;
 
         const controller = new AbortController();
@@ -160,9 +185,10 @@ export function useOpeningPlan({
                     choices,
                     rejected,
                     answeredElsewhere: gapPath && new Set(fixedMoves(root, color, gapPath).keys()),
+                    keepGames: gapPath && minGames,
                     signal,
                 }),
-            check: engine ? (positions) => checkWithEngine(id, engine, positions, signal) : null,
+            check: engine ? (positions) => checkWithEngine(runId, engine, positions, signal) : null,
             onPlan: (plan) =>
                 setState((current) => ({
                     ...current,
@@ -175,6 +201,7 @@ export function useOpeningPlan({
             .then(({ plan, status, unsound }) => {
                 if (signal.aborted) return;
                 setState({
+                    runId,
                     plan,
                     status,
                     unsound,
@@ -188,7 +215,7 @@ export function useOpeningPlan({
                 setState({ ...EMPTY, failed: true });
             });
         return () => controller.abort();
-    }, [id, root, color, size, starts, gapPath, choices, source, engine, enginesReady]);
+    }, [id, root, color, size, starts, gapPath, choices, source, engine, enginesReady, minGames]);
 
     return { ...state, retry: () => setAttempt((n) => n + 1) };
 }
