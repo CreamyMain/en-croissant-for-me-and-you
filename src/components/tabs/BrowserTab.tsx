@@ -8,9 +8,12 @@ import {
 } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { createTab } from "@/utils/tabs";
 
 export const BROWSER_HOME = "https://www.chess.com/";
 
@@ -51,6 +54,17 @@ function useCommandQueue() {
   }, []);
 }
 
+// The name of a tab opened from a page: "Chess.com" for Chess.com pages,
+// otherwise the site's host.
+function tabName(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "chess.com" || host.endsWith(".chess.com") ? "Chess.com" : host;
+  } catch {
+    return "Chess.com";
+  }
+}
+
 function toUrl(input: string): string {
   const trimmed = input.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
@@ -68,6 +82,25 @@ export default function BrowserTab({ id }: { id: string }) {
     () => sessionStorage.getItem(lastUrlKey(id)) ?? BROWSER_HOME,
   );
   const [startUrl] = useState(address);
+  const setTabs = useSetAtom(tabsAtom);
+  const setActiveTab = useSetAtom(activeTabAtom);
+
+  // A page asked for a new browser tab (a link with target="_blank", or
+  // Chess.com's puzzle "explore" button): open it in a new tab of the app.
+  useEffect(() => {
+    const unlisten = listen<{ id: string; url: string }>("browser-new-window", (event) => {
+      if (event.payload.id !== id) return;
+      void createTab({
+        tab: { name: tabName(event.payload.url), type: "browser" },
+        setTabs,
+        setActiveTab,
+        browserUrl: event.payload.url,
+      });
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, [id, setTabs, setActiveTab]);
 
   // Keep the address bar in step with the page.
   useEffect(() => {

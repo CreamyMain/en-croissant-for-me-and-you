@@ -9,7 +9,7 @@
 use serde::Serialize;
 use specta::Type;
 use tauri::{
-    webview::{PageLoadEvent, WebviewBuilder},
+    webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl,
 };
 
@@ -69,8 +69,10 @@ pub async fn browser_show(
         .ok_or_else(|| std::io::Error::other("main window not found"))?;
     let tab_id = id.clone();
     let events = app.clone();
-    let builder = WebviewBuilder::new(&label, WebviewUrl::External(parse_url(&url)?)).on_page_load(
-        move |_webview, payload| {
+    let popup_tab_id = id.clone();
+    let popup_events = app.clone();
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(parse_url(&url)?))
+        .on_page_load(move |_webview, payload| {
             if let PageLoadEvent::Finished = payload.event() {
                 let page = BrowserPage {
                     id: tab_id.clone(),
@@ -78,8 +80,24 @@ pub async fn browser_show(
                 };
                 let _ = events.emit("browser-page", page);
             }
-        },
-    );
+        })
+        // Links and buttons that open a new browser tab (target="_blank",
+        // window.open, Chess.com's puzzle "explore" button) are opened in a new
+        // browser tab of the app. Without this handler they do nothing.
+        .on_new_window(move |url, _features| {
+            if url.scheme() == "https" || url.scheme() == "http" {
+                let page = BrowserPage {
+                    id: popup_tab_id.clone(),
+                    url: url.to_string(),
+                };
+                let _ = popup_events.emit("browser-new-window", page);
+                NewWindowResponse::Deny
+            } else {
+                // A blank pop-up the page fills in itself: let the webview open
+                // its own window, since it has no address to open in a tab.
+                NewWindowResponse::Allow
+            }
+        });
     window.add_child(builder, position, size)?;
     Ok(())
 }

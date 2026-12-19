@@ -103,6 +103,7 @@ export async function createTab({
     headers,
     gameOrigin,
     position,
+    browserUrl,
 }: {
     tab: Omit<Tab, "value" | "gameOrigin">;
     setTabs: React.Dispatch<React.SetStateAction<Tab[]>>;
@@ -111,8 +112,15 @@ export async function createTab({
     headers?: GameHeaders;
     gameOrigin?: GameOrigin;
     position?: number[];
+    /** For a browser tab: the page it opens on. */
+    browserUrl?: string;
 }) {
     const id = genID();
+
+    if (browserUrl !== undefined) {
+        // Read by the browser tab when it first shows (see BrowserTab).
+        sessionStorage.setItem(`browser-url-${id}`, browserUrl);
+    }
 
     if (pgn !== undefined) {
         const tree = await parsePGN(pgn, headers?.fen);
