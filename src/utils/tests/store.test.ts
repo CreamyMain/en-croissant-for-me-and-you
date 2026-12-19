@@ -646,3 +646,41 @@ test("addAnalysis keeps a novelty mark alongside the move label", () => {
     expect(nf3.annotations).toContain("N");
     expect(nf3.moveClass).toBe("best");
 });
+
+test("addLines adds missing moves after the existing ones", () => {
+    store.setState(defaultTree());
+    store.getState().makeMoves({ payload: ["e4", "e5"] });
+    store.getState().goToMove([0]);
+    store.setState({ ...store.getState(), dirty: false });
+    const { headers } = store.getState();
+
+    store.getState().addLines([
+        ["e4", "c6", "d4", "d5"],
+        ["e4", "c6", "Nc3", "d5"],
+    ]);
+    const { root, position, dirty, headers: after } = store.getState();
+    const replies = root.children[0].children;
+    expect(replies.map((n) => n.san)).toEqual(["e5", "c6"]);
+    expect(replies[1].children.map((n) => n.san)).toEqual(["d4", "Nc3"]);
+    expect(replies[1].children[0].children[0].halfMoves).toBe(4);
+    expect(position).toEqual([0]);
+    expect(after).toEqual(headers);
+    expect(dirty).toBe(true);
+});
+
+test("addLines leaves the tree alone when there is nothing new", () => {
+    store.setState(defaultTree());
+    store.getState().addLines([["e4", "c6"]]);
+    store.setState({ ...store.getState(), dirty: false });
+    const { root } = store.getState();
+    store.getState().addLines([["e4", "c6"], ["e4"]]);
+    expect(store.getState().root).toBe(root);
+    expect(store.getState().dirty).toBe(false);
+});
+
+test("addLines adds nothing when any move is illegal", () => {
+    store.setState(defaultTree());
+    const { root } = store.getState();
+    expect(() => store.getState().addLines([["e4", "c6"], ["e4", "Ke7", "d4"], ["Qh5"]])).toThrow();
+    expect(store.getState().root).toBe(root);
+});
