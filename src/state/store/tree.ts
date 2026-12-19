@@ -87,6 +87,10 @@ export interface TreeStoreState extends TreeState {
     practicePath: number[] | null;
     setPracticePath: (path: number[] | null) => void;
 
+    /** Drawings made while practicing, which are never saved. Null otherwise. */
+    practiceShapes: DrawShape[] | null;
+    setPracticeShapes: (shapes: DrawShape[] | null) => void;
+
     setState: (state: TreeState) => void;
     reset: () => void;
     save: () => void;
@@ -103,6 +107,9 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
 
         practicePath: null,
         setPracticePath: (path) => set({ practicePath: path }),
+
+        practiceShapes: null,
+        setPracticeShapes: (shapes) => set({ practiceShapes: shapes }),
 
         setState: (state) => {
             set(() => state);
@@ -473,6 +480,10 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
         setShapes: (shapes) =>
             set(
                 produce((state) => {
+                    if (state.practiceShapes) {
+                        state.practiceShapes = toggleShape(state.practiceShapes, shapes);
+                        return;
+                    }
                     state.dirty = true;
                     setShapes(state, shapes);
                 }),
@@ -506,6 +517,10 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
         clearShapes: () =>
             set(
                 produce((state) => {
+                    if (state.practiceShapes) {
+                        state.practiceShapes = [];
+                        return;
+                    }
                     const node = getNodeAtPath(state.root, state.position);
                     if (node && node.shapes.length > 0) {
                         state.dirty = true;
@@ -687,20 +702,16 @@ function setShapes(state: TreeState, shapes: DrawShape[]) {
     const node = getNodeAtPath(state.root, state.position);
     if (!node) return state;
 
-    const [shape] = shapes;
-    if (shape) {
-        const index = node.shapes.findIndex((s) => s.orig === shape.orig && s.dest === shape.dest);
-
-        if (index !== -1) {
-            node.shapes.splice(index, 1);
-        } else {
-            node.shapes.push(shape);
-        }
-    } else {
-        node.shapes = [];
-    }
+    node.shapes = toggleShape(node.shapes, shapes);
 
     return state;
+}
+
+/** Adds the drawn shape, or removes it if it was there. Nothing drawn clears all. */
+function toggleShape(current: DrawShape[], [drawn]: DrawShape[]): DrawShape[] {
+    if (!drawn) return [];
+    const others = current.filter((s) => s.orig !== drawn.orig || s.dest !== drawn.dest);
+    return others.length < current.length ? others : [...current, drawn];
 }
 
 // Moves to the next main-line move by `color` that matches, wrapping around to
