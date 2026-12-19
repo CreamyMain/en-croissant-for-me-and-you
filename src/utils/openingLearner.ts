@@ -119,12 +119,7 @@ export async function expandOpening({
         levels.set(line.length, level);
         const known = level.get(key);
         if (known) known.reach += reach;
-        if (
-            known ||
-            positions.has(key) ||
-            opponent.has(key) ||
-            answeredElsewhere.has(key)
-        ) {
+        if (known || positions.has(key) || opponent.has(key) || answeredElsewhere.has(key)) {
             joins.push({ line, key, mine: position.turn === color });
         } else {
             level.set(key, { position, line, reach, sideLine });
@@ -202,8 +197,7 @@ export async function expandOpening({
                     candidates[1].games * 3 >= candidates[0].games * 2;
                 const choice = choices.get(key);
                 const move =
-                    own ??
-                    (candidates.some((m) => m.san === choice) ? choice! : candidates[0].san);
+                    own ?? (candidates.some((m) => m.san === choice) ? choice! : candidates[0].san);
                 const next = play(position, move);
                 if (!next) return;
                 positions.set(key, {
@@ -237,14 +231,18 @@ export async function expandOpening({
         });
     }
 
-    const answered = (key: string) => positions.has(key) || fixed.has(key) || answeredElsewhere.has(key);
+    const answered = (key: string) =>
+        positions.has(key) || fixed.has(key) || answeredElsewhere.has(key);
     const learned = [...positions.values()];
     const lines = [
         ...learned.map((p) => [...p.line, p.move]),
         // An unanswered position is no use to join.
         ...joins.filter((join) => !join.mine || answered(join.key)).map((join) => join.line),
     ];
-    const continued = new Set(lines.map((line) => line.slice(0, -1).join(" ")));
+    // Lines that still have a reply after the learner's move.
+    const continued = new Set(
+        [...learned, ...joins].map(({ line }) => line.slice(0, -1).join(" ")),
+    );
     const extended = new Set<string>();
     for (const line of lines) {
         for (let end = 1; end < line.length; end++) extended.add(line.slice(0, end).join(" "));

@@ -35,7 +35,7 @@ import {
 } from "@/utils/lichess/explorer";
 import { getWinChance, normalizeScore } from "@/utils/score";
 import { genID, type Tab, tabSchema } from "@/utils/tabs";
-import { getEnginesDir } from "../utils/directories";
+import { getDatabasesDir, getEnginesDir } from "../utils/directories";
 import type { Session } from "../utils/session";
 import { createAsyncZodStorage, createZodStorage } from "./utils";
 
@@ -292,6 +292,28 @@ export const referenceDbAtom = unwrap(
     }),
     () => null,
 );
+
+export const GM_DB_NAME = "GM theory.duckdb";
+
+const gmDbCheckAtom = atom(0);
+/** Looks for the GM database again, after it may have been built or deleted. */
+export const refreshGmDbAtom = atom(null, (_get, set) => set(gmDbCheckAtom, (n) => n + 1));
+/** Path of the GM database, null without one, and undefined until known. */
+export const gmDbAtom = unwrap(
+    atom(async (get) => {
+        get(gmDbCheckAtom);
+        const path = await resolve(await getDatabasesDir(), GM_DB_NAME);
+        return (await exists(path)) ? path : null;
+    }),
+    (previous) => previous,
+);
+/** The database the Build tab reads. */
+export const buildDbAtom = atom((get) => {
+    const gmDb = get(gmDbAtom);
+    return gmDb === undefined ? undefined : (gmDb ?? get(referenceDbAtom));
+});
+/** The database the GM one was built from. It also has games from before 2015. */
+export const gmSourceDbAtom = atomWithStorage<string | null>("gm-source-database", null);
 
 export const selectedPuzzleDbAtom = atomWithStorage<string | null>("puzzle-db", null);
 

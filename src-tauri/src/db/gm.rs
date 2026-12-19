@@ -351,6 +351,29 @@ mod tests {
         assert_eq!(count, 1);
     }
 
+    #[test]
+    fn creating_copies_more_games_than_one_appender_flush() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = database();
+        db.execute_batch(
+            "INSERT INTO games (event, white, black, movedata)
+             SELECT 'Event ' || i % 900, 'White ' || i % 7000, 'Black ' || i % 9000,
+                 (md5(i::VARCHAR) || md5((i + 1)::VARCHAR))::BLOB
+             FROM range(450000) t(i)",
+        )
+        .unwrap();
+        let ids: Vec<i32> = (0..450_000).filter(|id| id % 40 != 0).collect();
+        let created = dir.path().join("created.duckdb");
+        assert_eq!(create_from_ids(&db, &created, &ids).unwrap(), ids.len());
+        let count: usize = Connection::open(&created)
+            .unwrap()
+            .query_row("SELECT COUNT(DISTINCT movedata) FROM games", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, ids.len());
+    }
+
     fn database_with_extension() -> Connection {
         let config = Config::default().allow_unsigned_extensions().unwrap();
         let db = Connection::open_in_memory_with_flags(config).unwrap();

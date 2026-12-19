@@ -211,20 +211,30 @@ fn copy_ids(
         selection.predicate()
     ))?;
     let batches = stmt.stream_arrow([])?;
-    let tx = target.transaction()?;
     if create {
-        tx.execute_batch(include_str!("init-database.sql"))?;
+        // Each flush commits: DuckDB fails when one transaction holds several
+        // large ones. The new file is private until complete, so nobody can
+        // see a partial copy.
+        target.execute_batch(include_str!("init-database.sql"))?;
+        return append_batches(target, batches);
     }
-    let mut count = 0;
-    {
-        let mut appender = game_appender(&tx)?;
-        for batch in batches {
-            count += batch.num_rows();
-            appender.append_record_batch(batch)?;
-        }
-        appender.flush()?;
-    }
+    let tx = target.transaction()?;
+    let count = append_batches(&tx, batches)?;
     tx.commit()?;
+    Ok(count)
+}
+
+fn append_batches(
+    target: &Connection,
+    batches: impl Iterator<Item = duckdb::arrow::record_batch::RecordBatch>,
+) -> Result<usize, Error> {
+    let mut count = 0;
+    let mut appender = game_appender(target)?;
+    for batch in batches {
+        count += batch.num_rows();
+        appender.append_record_batch(batch)?;
+    }
+    appender.flush()?;
     Ok(count)
 }
 

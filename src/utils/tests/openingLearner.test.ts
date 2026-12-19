@@ -222,6 +222,17 @@ test("marks a side line that ends as soon as it branches off", async () => {
     expect(stops).toEqual(["Nc3"]);
 });
 
+test("does not mark a side line that goes on", async () => {
+    const plan = await caro({
+        "e4 c6": { d4: 80, Nc3: 20 },
+        "e4 c6 d4": { d5: 100 },
+        "e4 c6 Nc3": { g6: 100 },
+        "e4 c6 Nc3 g6": { Nf3: 100 },
+        "e4 c6 Nc3 g6 Nf3": { Bg7: 100 },
+    });
+    expect(plan.positions.filter((p) => p.stopsHere)).toEqual([]);
+});
+
 test("a failed lookup rejects", async () => {
     const lookup: Lookup = async () => {
         throw new Error("boom");
@@ -368,8 +379,10 @@ test("never rejects a move from the repertoire", async () => {
     expect(unsoundPositions(plan, checks)).toEqual(new Set());
 });
 
-const expandCaro = (table = caroTable, extra = {}) => (rejected: Map<string, Set<string>>) =>
-    caro(table, { rejected, ...extra }) as Promise<LearnPlan>;
+const expandCaro =
+    (table = caroTable, extra = {}) =>
+    (rejected: Map<string, Set<string>>) =>
+        caro(table, { rejected, ...extra }) as Promise<LearnPlan>;
 
 test("rejecting a move checks only the positions that appear instead", async () => {
     const check = vi.fn(async (positions: { fen: string; moves: string[] }[]) =>

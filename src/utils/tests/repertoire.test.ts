@@ -7,12 +7,7 @@ vi.mock("../db", () => ({ searchPosition }));
 import { makeFen } from "chessops/fen";
 import { makeSan, parseSan } from "chessops/san";
 import { positionFromFen } from "@/utils/chessops";
-import {
-    computeTreeCoverage,
-    findBiggestGap,
-    findNextGap,
-    positionKey,
-} from "@/utils/repertoire";
+import { computeTreeCoverage, findBiggestGap, findNextGap, positionKey } from "@/utils/repertoire";
 import { createNode, defaultTree, type TreeNode } from "@/utils/treeReducer";
 
 /** Adds SAN lines to a tree and returns the path of each line's last move. */
