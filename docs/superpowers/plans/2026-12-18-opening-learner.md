@@ -115,10 +115,13 @@ blitz|rapid|bullet|blindfold|armageddon|tie-?break|speed ?chess|titled|play in|c
 export type Size = "essentials" | "standard" | "deep";
 export const SIZES: Record<Size, { oneIn: number; lastMove: number }>;
 export type MoveStat = { san: string; games: number };
-export type Lookup = (fen: string) => Promise<MoveStat[]>;
+export type Source = "gm" | "masters";
+export type LookupResult = { moves: MoveStat[]; source: Source };
+export type Lookup = (fen: string) => Promise<LookupResult>;
+export function withBackup(primary: Lookup, backup: Lookup, onUnavailable: () => void): Lookup;
 export type MyPosition = {
     key: string; fen: string; line: string[]; move: string; candidates: MoveStat[];
-    reach: number; closeCall: boolean; fromRepertoire: boolean; stopsHere: boolean;
+    reach: number; closeCall: boolean; fromRepertoire: boolean; stopsHere: boolean; source: Source;
 };
 export type LearnPlan = { positions: MyPosition[]; lines: string[][]; replyCoverage: number };
 export function expandOpening(args: {
@@ -143,6 +146,7 @@ export function commonStart(starts: string[][]): string[];
   - a second move with 67 of 100 games is a close call; 66 is not
   - several starts share reach in proportion to their games
   - a rejecting lookup rejects; an aborted signal rejects
+  - `withBackup`: 20 GM games never asks the backup; 19 does; the backup is used only with 20 or more games; a failing backup keeps the GM result, calls `onUnavailable` once and is not asked again; a failing primary rejects
   - `startsForOpening("London System", pgn)` returns the spec's three lines; "Caro-Kann Defense" returns one
   - `commonStart` of the London lines is `["d4"]`
 - [ ] **Step 2:** Run `pnpm vitest run src/utils/tests/openingLearner.test.ts`. Expected: FAIL.
@@ -192,7 +196,7 @@ props: { gapPath?: number[]; onClose?: () => void }
 - [ ] **Step 2:** Run the test (FAIL), implement, run again (PASS).
 - [ ] **Step 3:** `GmDatabaseSetup`: a source picker listing databases from `getDatabases()`, defaulting to the largest, and a **Build GM database** button calling `buildGmDatabase` with `GM theory.duckdb` in `getDatabasesDir()`. On success, refresh `gmDbAtom` and show the number of games. On error, show it.
 - [ ] **Step 4:** `OpeningLearner` form: opening search using `commands.searchOpeningName` and `commands.getOpeningFromName`, a size `SegmentedControl` defaulting to Standard, and the repertoire's colour as text.
-- [ ] **Step 5:** Preview: "{{count}} positions to learn", "Covers {{percent}}% of GM replies", lines with variation names from `commands.getOpeningFromFen`, a Theory label per line, "Stops here" where `stopsHere`, and a move picker on close calls. Expanding a row calls `famousMoves` on `gmSourceDbAtom` and lists model games. Open them the way `src/components/panels/database/GamesTable.tsx` does.
+- [ ] **Step 5:** Preview: "{{count}} positions to learn", "Covers {{percent}}% of GM replies", lines with variation names from `commands.getOpeningFromFen`, a source label per line ("GM theory" or "Lichess Masters"), a notice when Lichess could not be reached, "Stops here" where `stopsHere`, and a move picker on close calls. Expanding a row calls `famousMoves` on `gmSourceDbAtom` and lists model games. Open them the way `src/components/panels/database/GamesTable.tsx` does.
 - [ ] **Step 6:** Engine check: take the first installed local engine, run `checkMoves`, pass `rejectedMoves` back into `expandOpening`, and check only new positions, for at most 3 rounds. Show progress. **Add to repertoire** is disabled until it finishes. With no engine, or if checking fails, show "Not engine-checked" and allow adding.
 - [ ] **Step 7:** Closing, changing options or editing the tree aborts generation and calls `cancelAnalysis`. A result from an aborted run is discarded.
 - [ ] **Step 8:** **Add to repertoire** calls `addLines`, and `setStart` for a new repertoire using `commonStart`. In `RepertoireInfo`, read `buildDbAtom`, replace the presets card with `OpeningLearner`, show `GmDatabaseSetup` when there is no GM file, and add **Fill this gap** beside each gap button. It passes the gap's moves as the only start and the whole tree's `fixedMoves`.

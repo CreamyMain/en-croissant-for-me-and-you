@@ -6,7 +6,7 @@ Approved 2026-12-18. Branch `opening-learner`, from `master`.
 
 Pick an opening by name and get a repertoire of established theory to learn in the Train tab, or fill the gaps in a repertoire that already exists. This is for learning openings, so the user's rating and games are never used.
 
-**Non-goals for version one:** engine moves past the end of theory, a Lichess source, traps and common beginner mistakes, and changing moves already in a repertoire.
+**Non-goals for version one:** engine moves past the end of theory, traps and common beginner mistakes, and changing moves already in a repertoire.
 
 **It has failed if** it replaces a move the user already had, changes the Gigabase, or reports a position as covered because a lookup failed.
 
@@ -34,7 +34,9 @@ Pick an opening by name and get a repertoire of established theory to learn in t
 | Standard | 50 | 12 |
 | Deep | 200 | 18 |
 
-**End of theory.** A position with fewer than 20 games is not expanded. Every line ends on a move by the user. Lines that end right after leaving the main line are marked as stopping there.
+**Backup source.** Where the GM file has fewer than 20 games, ask the Lichess Masters explorer. If it has at least 20, use its moves and label them "Lichess Masters". If it is offline, refuses or is slow, the line ends there, the preview says so, and it is not asked again for that preview. Only the position is sent.
+
+**End of theory.** A position with fewer than 20 games in both sources is not expanded. Every line ends on a move by the user. Lines that end right after leaving the main line are marked as stopping there.
 
 **Transpositions.** Positions match on board, side to move, castling and en passant, ignoring move counters. A repeated position is expanded once.
 
