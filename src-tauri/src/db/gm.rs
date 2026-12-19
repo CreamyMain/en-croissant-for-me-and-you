@@ -145,9 +145,7 @@ fn query_famous_moves(db: &Connection, fen: &str) -> Result<FamousMoves, Error> 
             total,
         })
         .collect();
-    moves.sort_by(|a, b| {
-        (b.total, &a.player, &a.san).cmp(&(a.total, &b.player, &b.san))
-    });
+    moves.sort_by(|a, b| (b.total, &a.player, &a.san).cmp(&(a.total, &b.player, &b.san)));
 
     let ids: Vec<_> = found
         .iter()
@@ -229,19 +227,103 @@ mod tests {
     fn gm_games_are_strong_recent_slow_and_unique() {
         let db = database();
         insert(&db, GOOD);
-        insert(&db, Row { time_control: Some("90+30"), moves: 2, ..GOOD });
+        insert(
+            &db,
+            Row {
+                time_control: Some("90+30"),
+                moves: 2,
+                ..GOOD
+            },
+        );
         // Rejected, one reason each.
-        insert(&db, Row { ratings: (Some(2399), Some(2700)), moves: 3, ..GOOD });
-        insert(&db, Row { ratings: (Some(2700), None), moves: 4, ..GOOD });
-        insert(&db, Row { date: "2014-12-31", moves: 5, ..GOOD });
-        insert(&db, Row { fen: Some("8/8/8/8/8/8/8/K1k5 w - - 0 1"), moves: 6, ..GOOD });
-        insert(&db, Row { plies: 9, moves: 7, ..GOOD });
-        insert(&db, Row { event: "World Blitz 2019", moves: 8, ..GOOD });
-        insert(&db, Row { event: "World Rapid 2019", moves: 9, ..GOOD });
-        insert(&db, Row { event: "Titled Tuesday", moves: 10, ..GOOD });
-        insert(&db, Row { site: "ICCF", moves: 11, ..GOOD });
-        insert(&db, Row { time_control: Some("180+2"), moves: 12, ..GOOD });
-        insert(&db, Row { white: "KEEPER,A.", date: "2015-03-01", ..GOOD });
+        insert(
+            &db,
+            Row {
+                ratings: (Some(2399), Some(2700)),
+                moves: 3,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                ratings: (Some(2700), None),
+                moves: 4,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                date: "2014-12-31",
+                moves: 5,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                fen: Some("8/8/8/8/8/8/8/K1k5 w - - 0 1"),
+                moves: 6,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                plies: 9,
+                moves: 7,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                event: "World Blitz 2019",
+                moves: 8,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                event: "World Rapid 2019",
+                moves: 9,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                event: "Titled Tuesday",
+                moves: 10,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                site: "ICCF",
+                moves: 11,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                time_control: Some("180+2"),
+                moves: 12,
+                ..GOOD
+            },
+        );
+        insert(
+            &db,
+            Row {
+                white: "KEEPER,A.",
+                date: "2015-03-01",
+                ..GOOD
+            },
+        );
         assert_eq!(gm_ids(&db).unwrap(), vec![0, 1]);
     }
 

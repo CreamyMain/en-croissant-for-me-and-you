@@ -129,6 +129,7 @@ fn main() {
             get_best_moves,
             analyze_game,
             cancel_analysis,
+            engine::check::check_moves,
             stop_engine,
             kill_engine,
             kill_engines,
