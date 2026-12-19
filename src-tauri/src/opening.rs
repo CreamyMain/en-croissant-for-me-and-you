@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use log::info;
 use serde::{Deserialize, Serialize};
 use shakmaty::{fen::Fen, san::San, Chess, EnPassantMode, Position, Setup};
@@ -58,7 +60,7 @@ pub fn get_opening_from_name(name: &str) -> Result<String, Error> {
     OPENINGS
         .iter()
         .find(|o| o.name == name)
-        .map(|o| o.pgn.clone().expect("opening without pgn"))
+        .and_then(|o| o.pgn.clone())
         .ok_or_else(|| Error::NoOpeningFound)
 }
 
@@ -112,6 +114,42 @@ pub async fn search_opening_name(query: String) -> Result<Vec<OutOpening>, Error
         })
         .collect();
     Ok(best_matches_names)
+}
+
+/// Names of openings that can be learned, best match first.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_learnable_openings(query: String) -> Vec<String> {
+    let query = query.trim().to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if words.is_empty() {
+        return vec![];
+    }
+    let mut containing = vec![];
+    let mut similar = vec![];
+    for opening in OPENINGS.iter().filter(|o| o.pgn.is_some()) {
+        let name = opening.name.to_lowercase();
+        if words.iter().all(|word| name.contains(word)) {
+            containing.push(&opening.name);
+        } else {
+            let score = sorensen_dice(&query, &name).max(jaro_winkler(&query, &name));
+            if score > 0.8 {
+                similar.push((score, &opening.name));
+            }
+        }
+    }
+    // The shortest name is the most general variation.
+    containing.sort_by_key(|name| name.len());
+    similar.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+    let mut seen = HashSet::new();
+    containing
+        .into_iter()
+        .chain(similar.into_iter().map(|(_, name)| name))
+        .filter(|name| seen.insert(*name))
+        .take(20)
+        .cloned()
+        .collect()
 }
 
 lazy_static! {
@@ -178,5 +216,42 @@ mod tests {
             get_opening_from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPKPPP/RNBQ1BNR b kq - 1 2")
                 .unwrap();
         assert_eq!(opening, "Bongcloud Attack");
+    }
+
+    #[test]
+    fn openings_without_moves_are_an_error_not_a_panic() {
+        assert!(get_opening_from_name("Starting Position").is_err());
+    }
+
+    #[tokio::test]
+    async fn learnable_openings_match_any_word_of_the_name() {
+        let find =
+            |query: &'static str| async move { search_learnable_openings(query.to_string()).await };
+        for name in ["najdorf", "Berlin", "Winawer", "Dragon", "Marshall"] {
+            let found = find(name).await;
+            assert!(!found.is_empty(), "{name}");
+            assert!(found[0].to_lowercase().contains(&name.to_lowercase()));
+        }
+        assert_eq!(
+            find("sicilian najdorf").await[0],
+            "Sicilian Defense: Najdorf Variation"
+        );
+        assert_eq!(find("London System").await[0], "London System");
+        assert_eq!(find("Caro-Kann").await[0], "Caro-Kann Defense");
+        // Misspellings still work.
+        assert_eq!(find("Caro-Kan Defence").await[0], "Caro-Kann Defense");
+        assert!(find("zzzz").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn learnable_openings_are_unique_and_have_moves() {
+        for query in ["Start", "Fischer Random", "London", "Sicilian Defense"] {
+            let found = search_learnable_openings(query.to_string()).await;
+            let unique: std::collections::HashSet<_> = found.iter().collect();
+            assert_eq!(unique.len(), found.len());
+            for name in found {
+                assert!(get_opening_from_name(&name).is_ok(), "{name}");
+            }
+        }
     }
 }

@@ -22,12 +22,19 @@ import {
   IconInfoCircle,
   IconPlayerPlay,
 } from "@tabler/icons-react";
-import { useAtomValue } from "jotai";
+import { INITIAL_FEN } from "chessops/fen";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { coverageMinGamesAtom, currentTabAtom, referenceDbAtom } from "@/state/atoms";
+import {
+  buildDbAtom,
+  coverageMinGamesAtom,
+  currentTabAtom,
+  gmDbAtom,
+  refreshGmDbAtom,
+} from "@/state/atoms";
 import { searchPosition, type Opening } from "@/utils/db";
 import { roundKeepSum } from "@/utils/format";
 import { isPrefix } from "@/utils/misc";
@@ -36,9 +43,12 @@ import {
   findBiggestGap,
   findNextGap,
   getStats,
+  positionKey,
   type PositionMove,
 } from "@/utils/repertoire";
 import { getNodeAtPath, getTreeStructureHash, type TreeNode } from "@/utils/treeReducer";
+import GmDatabaseSetup from "./GmDatabaseSetup";
+import OpeningLearner from "./OpeningLearner";
 import classes from "./RepertoireInfo.module.css";
 
 function formatMoveNotation(halfMoves: number, san: string): string {
@@ -56,10 +66,12 @@ function RepertoireInfo() {
   const currentNode = useStore(store, (s) => s.currentNode());
   const goToMove = useStore(store, (s) => s.goToMove);
   const makeMove = useStore(store, (s) => s.makeMove);
-  const makeMoves = useStore(store, (s) => s.makeMoves);
   const setStart = useStore(store, (s) => s.setStart);
 
-  const referenceDb = useAtomValue(referenceDbAtom);
+  const referenceDb = useAtomValue(buildDbAtom);
+  const gmDb = useAtomValue(gmDbAtom);
+  const refreshGmDb = useSetAtom(refreshGmDbAtom);
+  useEffect(() => refreshGmDb(), [refreshGmDb]);
   const currentTab = useAtomValue(currentTabAtom);
   const minGames = useAtomValue(coverageMinGamesAtom);
 
@@ -71,6 +83,14 @@ function RepertoireInfo() {
 
   const [rawOpenings, setRawOpenings] = useState<Opening[]>([]);
   const [loading, setLoading] = useState(false);
+  const [movesFailed, setMovesFailed] = useState(false);
+  const [coverageFailed, setCoverageFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const [gapPath, setGapPath] = useState<number[] | null>(null);
+  const [learning, setLearning] = useState(false);
+  // A changed tree may no longer have the gap where it was.
+  useEffect(() => setGapPath(null), [rootStructureHash]);
 
   const currentFenRef = useRef(currentNode.fen);
   currentFenRef.current = currentNode.fen;
@@ -78,11 +98,13 @@ function RepertoireInfo() {
   useEffect(() => {
     if (!referenceDb) {
       setRawOpenings([]);
+      setMovesFailed(false);
       return;
     }
 
     const queryFen = currentNode.fen;
     setLoading(true);
+    setMovesFailed(false);
 
     searchPosition(
       {
@@ -99,9 +121,10 @@ function RepertoireInfo() {
       .catch(() => {
         if (queryFen !== currentFenRef.current) return;
         setRawOpenings([]);
+        setMovesFailed(true);
         setLoading(false);
       });
-  }, [currentNode.fen, referenceDb]);
+  }, [currentNode.fen, referenceDb, attempt]);
 
   const [coverageMap, setCoverageMap] = useState<Map<string, number>>(new Map());
   const [gamesMap, setGamesMap] = useState<Map<string, number>>(new Map());
@@ -121,10 +144,12 @@ function RepertoireInfo() {
       setGamesMap(new Map());
       setMissingGamesMap(new Map());
       setCoverageLoading(false);
+      setCoverageFailed(false);
       return;
     }
     const controller = new AbortController();
     setCoverageLoading(true);
+    setCoverageFailed(false);
     computeTreeCoverage(root, orientation, referenceDb, minGames, startPath, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -133,13 +158,18 @@ function RepertoireInfo() {
         setMissingGamesMap(result.missingGamesMap);
       })
       .catch((error) => {
-        if (!controller.signal.aborted) console.error("Coverage calculation failed", error);
+        if (controller.signal.aborted) return;
+        console.error("Coverage calculation failed", error);
+        setCoverageMap(new Map());
+        setGamesMap(new Map());
+        setMissingGamesMap(new Map());
+        setCoverageFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setCoverageLoading(false);
       });
     return () => controller.abort();
-  }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames]);
+  }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames, attempt]);
 
   const positionMoves = useMemo(() => {
     const total = rawOpenings.reduce((acc, op) => acc + op.total, 0);
@@ -210,8 +240,9 @@ function RepertoireInfo() {
   );
 
   const nextGap = useMemo(
-    () => findNextGap(root, position, orientation, coverageMap, gamesMap, minGames),
-    [root, position, orientation, coverageMap, gamesMap, minGames],
+    () =>
+      findNextGap(root, position, orientation, coverageMap, gamesMap, missingGamesMap, minGames),
+    [root, position, orientation, coverageMap, gamesMap, missingGamesMap, minGames],
   );
 
   const biggestGap = useMemo(
@@ -228,19 +259,27 @@ function RepertoireInfo() {
     [root, orientation, coverageMap, gamesMap, missingGamesMap, startPath, minGames],
   );
 
-  if (!currentTab) return null;
+  if (!currentTab || referenceDb === undefined) return null;
+
+  // Theory is looked up from the normal starting position.
+  const canLearn = positionKey(root.fen) === positionKey(INITIAL_FEN);
+
+  const showLearner = gapPath !== null || (isEmptyTree && learning);
 
   if (!referenceDb) {
     return (
-      <Stack p="sm">
+      <Stack p="sm" h="100%" style={{ overflowY: "auto" }}>
         <TreeStatsBar stats={stats} t={t} />
-        <Alert icon={<IconInfoCircle />}>{t("Board.Practice.Build.NoRefDb")}</Alert>
+        <Alert icon={<IconInfoCircle />} style={{ flexShrink: 0 }}>
+          {t("Board.Practice.Build.NoRefDb")}
+        </Alert>
+        {canLearn && <GmDatabaseSetup />}
       </Stack>
     );
   }
 
   return (
-    <Stack h="100%" p="sm" gap={0} style={{ overflow: "hidden" }}>
+    <Stack h="100%" p="sm" gap={0} style={{ overflowY: "auto" }}>
       {isBeforeStart && (
         <Paper p="sm" my="sm" withBorder>
           <Stack gap="xs">
@@ -277,56 +316,24 @@ function RepertoireInfo() {
         </Paper>
       )}
 
-      {isEmptyTree && position.length === 0 && (
-        <Paper p="sm" my="sm" withBorder>
-          <Stack gap="xs">
-            <Text fz="sm" fw={600}>
-              {t("Board.Practice.Build.Presets")}
-            </Text>
-            <Text fz="xs" c="dimmed">
-              {t("Board.Practice.Build.PresetsDesc")}
-            </Text>
-            <Stack gap={4}>
-              {(orientation === "white"
-                ? [
-                    {
-                      name: "Italian Game",
-                      moves: ["e4", "e5", "Nf3", "Nc6", "Bc4"],
-                    },
-                    {
-                      name: "Ruy Lopez",
-                      moves: ["e4", "e5", "Nf3", "Nc6", "Bb5"],
-                    },
-                    { name: "Catalan", moves: ["d4", "Nf6", "c4", "e6", "g3"] },
-                  ]
-                : [
-                    { name: "French Defense", moves: ["e4", "e6", "d4", "d5"] },
-                    { name: "King's Indian", moves: ["d4", "Nf6", "c4", "g6"] },
-                    {
-                      name: "Najdorf",
-                      moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"],
-                    },
-                  ]
-              ).map((preset) => (
-                <Button
-                  key={preset.name}
-                  variant="default"
-                  size="xs"
-                  justify="start"
-                  onClick={() => {
-                    makeMoves({ payload: preset.moves });
-                    setStart(Array(preset.moves.length).fill(0));
-                  }}
-                >
-                  {preset.name}
-                </Button>
-              ))}
-            </Stack>
+      {canLearn && !gmDb && <GmDatabaseSetup />}
+      {canLearn && gmDb && gapPath && (
+        <OpeningLearner db={gmDb} gapPath={gapPath} onClose={() => setGapPath(null)} />
+      )}
+      {canLearn && gmDb && isEmptyTree && <OpeningLearner db={gmDb} onActiveChange={setLearning} />}
+
+      {(movesFailed || coverageFailed) && (
+        <Alert color="red" icon={<IconInfoCircle />} my="sm">
+          <Stack gap="xs" align="start">
+            <Text fz="sm">{t("Board.Practice.Build.LookupFailed")}</Text>
+            <Button size="xs" variant="light" color="red" onClick={() => setAttempt((n) => n + 1)}>
+              {t("Board.Practice.Build.Retry")}
+            </Button>
           </Stack>
-        </Paper>
+        </Alert>
       )}
 
-      {loading ? (
+      {showLearner ? null : loading ? (
         <Stack align="center" justify="center" style={{ flex: 1 }} py="xl">
           <Loader size="sm" />
           <Text fz="sm" c="dimmed">
@@ -341,10 +348,12 @@ function RepertoireInfo() {
           positionMoves={positionMoves}
           coverageMap={coverageMap}
           coverageLoading={coverageLoading}
+          failed={movesFailed || coverageFailed}
           root={root}
           nextGap={nextGap}
           biggestGap={biggestGap}
           goToMove={goToMove}
+          onFillGap={canLearn && gmDb ? setGapPath : undefined}
           onMoveClick={handleMoveClick}
           t={t}
           minGames={minGames}
@@ -385,10 +394,12 @@ function MovesView({
   positionMoves,
   coverageMap,
   coverageLoading,
+  failed,
   root,
   nextGap,
   biggestGap,
   goToMove,
+  onFillGap,
   onMoveClick,
   t,
   minGames,
@@ -399,10 +410,12 @@ function MovesView({
   positionMoves: PositionMove[];
   coverageMap: Map<string, number>;
   coverageLoading: boolean;
+  failed: boolean;
   root: TreeNode;
   nextGap: number[] | null;
   biggestGap: number[] | null;
   goToMove: (path: number[]) => void;
+  onFillGap?: (path: number[]) => void;
   onMoveClick: (move: PositionMove) => void;
   t: ReturnType<typeof useTranslation>["t"];
   minGames: number;
@@ -456,8 +469,9 @@ function MovesView({
     : t("Board.Practice.Build.OpponentMoves");
 
   if (positionMoves.length === 0 && !hasResponses) {
+    if (failed) return <Box style={{ flex: 1 }} />;
     return (
-      <ScrollArea style={{ flex: 1 }} pt="sm">
+      <ScrollArea mih={160} style={{ flex: 1 }} pt="sm">
         <Stack gap="md">
           <Stack align="center" py="xl">
             <Text c="dimmed" fz="sm">
@@ -484,6 +498,7 @@ function MovesView({
                       label={t("Board.Practice.Build.NextGap")}
                       detail={nextGapLabel}
                       onClick={() => goToMove(nextGap)}
+                      onFill={onFillGap && (() => onFillGap(nextGap))}
                     />
                   )}
                   {biggestGap && (
@@ -491,6 +506,7 @@ function MovesView({
                       label={t("Board.Practice.Build.BiggestGap")}
                       detail={biggestGapLabel}
                       onClick={() => goToMove(biggestGap)}
+                      onFill={onFillGap && (() => onFillGap(biggestGap))}
                     />
                   )}
                 </Stack>
@@ -503,7 +519,7 @@ function MovesView({
   }
 
   return (
-    <ScrollArea style={{ flex: 1 }} pt="sm">
+    <ScrollArea mih={160} style={{ flex: 1 }} pt="sm">
       <Stack gap="md">
         <Stack gap={0}>
           <Group justify="space-between" mb={4} px="xs">
@@ -620,7 +636,7 @@ function MovesView({
             ))}
         </Stack>
 
-        {coverageLoading ? (
+        {failed ? null : coverageLoading ? (
           <>
             <Divider />
             <Group justify="center" py="sm" gap="xs">
@@ -641,6 +657,7 @@ function MovesView({
                       label={t("Board.Practice.Build.NextGap")}
                       detail={nextGapLabel}
                       onClick={() => goToMove(nextGap)}
+                      onFill={onFillGap && (() => onFillGap(nextGap))}
                     />
                   )}
                   {biggestGap && (
@@ -648,6 +665,7 @@ function MovesView({
                       label={t("Board.Practice.Build.BiggestGap")}
                       detail={biggestGapLabel}
                       onClick={() => goToMove(biggestGap)}
+                      onFill={onFillGap && (() => onFillGap(biggestGap))}
                     />
                   )}
                 </Stack>
@@ -777,36 +795,44 @@ function GapButton({
   label,
   detail,
   onClick,
+  onFill,
 }: {
   label: string;
   detail: string | null;
   onClick: () => void;
+  onFill?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <UnstyledButton
-      onClick={onClick}
-      py="sm"
-      px="xs"
+    <Group
+      gap="xs"
+      wrap="nowrap"
       style={{
         borderBottom:
           "1px solid light-dark(var(--mantine-color-default-border), var(--mantine-color-dark-5))",
-        borderRadius: 0,
       }}
     >
-      <Group justify="space-between" wrap="nowrap">
-        <Text fz="sm" fw={500}>
-          {label}
-        </Text>
-        <Group gap="xs" wrap="nowrap">
-          {detail && (
-            <Text fz="sm" c="dimmed">
-              {detail}
-            </Text>
-          )}
-          <IconChevronRight size={16} color="var(--mantine-color-dimmed)" />
+      <UnstyledButton onClick={onClick} py="sm" px="xs" style={{ flex: 1 }}>
+        <Group justify="space-between" wrap="nowrap">
+          <Text fz="sm" fw={500}>
+            {label}
+          </Text>
+          <Group gap="xs" wrap="nowrap">
+            {detail && (
+              <Text fz="sm" c="dimmed">
+                {detail}
+              </Text>
+            )}
+            <IconChevronRight size={16} color="var(--mantine-color-dimmed)" />
+          </Group>
         </Group>
-      </Group>
-    </UnstyledButton>
+      </UnstyledButton>
+      {onFill && (
+        <Button size="compact-xs" variant="light" onClick={onFill}>
+          {t("Board.Practice.Build.FillGap")}
+        </Button>
+      )}
+    </Group>
   );
 }
 

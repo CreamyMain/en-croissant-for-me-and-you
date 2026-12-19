@@ -161,30 +161,41 @@ pub async fn copy_collection(
     let source_pool = get_duckdb_pool(&state, &file)?;
     let source = source_pool.get()?;
     if create {
-        // Build privately and publish only after the transaction succeeds. The
-        // temporary directory also cleans up failed databases and WAL files.
-        let temporary = tempfile::tempdir_in(destination.parent().unwrap_or(Path::new(".")))?;
-        let path = temporary.path().join("collection.duckdb");
-        let count = {
-            let mut target = Connection::open(&path)?;
-            copy_ids(&source, &mut target, &ids, true)?
-        };
-        // create_new prevents replacing a file created since the dialog opened.
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&destination)?;
-        if let Err(error) = std::io::copy(&mut File::open(path)?, &mut output) {
-            drop(output);
-            let _ = remove_file(&destination);
-            return Err(error.into());
-        }
-        return Ok(count);
+        return create_from_ids(&source, &destination, &ids);
     }
     let target_pool = get_duckdb_pool(&state, &destination)?;
     let mut target = target_pool.get()?;
     let count = copy_ids(&source, &mut target, &ids, create)?;
     let _invalidate = DatabaseCacheInvalidation::new(&state, &destination);
+    Ok(count)
+}
+
+pub(super) fn create_from_ids(
+    source: &Connection,
+    destination: &Path,
+    ids: &[i32],
+) -> Result<usize, Error> {
+    if ids.is_empty() {
+        return Err(std::io::Error::other("No games matched, so no database was created.").into());
+    }
+    // Build privately and publish only after the transaction succeeds. The
+    // temporary directory also cleans up failed databases and WAL files.
+    let temporary = tempfile::tempdir_in(destination.parent().unwrap_or(Path::new(".")))?;
+    let path = temporary.path().join("collection.duckdb");
+    let count = {
+        let mut target = Connection::open(&path)?;
+        copy_ids(source, &mut target, ids, true)?
+    };
+    // create_new prevents replacing a file created since the dialog opened.
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    if let Err(error) = std::io::copy(&mut File::open(path)?, &mut output) {
+        drop(output);
+        let _ = remove_file(destination);
+        return Err(error.into());
+    }
     Ok(count)
 }
 
@@ -200,20 +211,30 @@ fn copy_ids(
         selection.predicate()
     ))?;
     let batches = stmt.stream_arrow([])?;
-    let tx = target.transaction()?;
     if create {
-        tx.execute_batch(include_str!("init-database.sql"))?;
+        // Each flush commits: DuckDB fails when one transaction holds several
+        // large ones. The new file is private until complete, so nobody can
+        // see a partial copy.
+        target.execute_batch(include_str!("init-database.sql"))?;
+        return append_batches(target, batches);
     }
-    let mut count = 0;
-    {
-        let mut appender = game_appender(&tx)?;
-        for batch in batches {
-            count += batch.num_rows();
-            appender.append_record_batch(batch)?;
-        }
-        appender.flush()?;
-    }
+    let tx = target.transaction()?;
+    let count = append_batches(&tx, batches)?;
     tx.commit()?;
+    Ok(count)
+}
+
+fn append_batches(
+    target: &Connection,
+    batches: impl Iterator<Item = duckdb::arrow::record_batch::RecordBatch>,
+) -> Result<usize, Error> {
+    let mut count = 0;
+    let mut appender = game_appender(target)?;
+    for batch in batches {
+        count += batch.num_rows();
+        appender.append_record_batch(batch)?;
+    }
+    appender.flush()?;
     Ok(count)
 }
 

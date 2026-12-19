@@ -1,3 +1,4 @@
+pub mod check;
 mod process;
 mod types;
 mod uci;

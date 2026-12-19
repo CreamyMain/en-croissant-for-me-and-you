@@ -1,5 +1,6 @@
 mod annotations;
 pub mod collection;
+pub mod gm;
 mod legacy;
 mod legacy_encoding;
 mod models;
@@ -53,6 +54,27 @@ const GAME_COLUMNS: &[&str] = &[
     "movedata",
     "annotations",
 ];
+
+/// The columns `parse_normalized_game` reads.
+const GAME_SELECT_COLUMNS: &str = "
+            id,
+            event,
+            site,
+            strftime(utc_timestamp, '%Y.%m.%d') AS date,
+            strftime(utc_timestamp, '%H:%M:%S') AS time,
+            round,
+            fen,
+            white,
+            black,
+            white_rating,
+            black_rating,
+            white_title,
+            black_title,
+            result,
+            movedata,
+            annotations,
+            time_control,
+            ply_count";
 
 fn game_appender(db: &Connection) -> duckdb::Result<duckdb::Appender<'_>> {
     db.appender_with_columns("games", GAME_COLUMNS)
@@ -117,6 +139,26 @@ fn get_duckdb_pool(
             "This database uses an older format. Convert it from the Databases page before using it.",
         ).into()
     })
+}
+
+/// For commands that only read. Opening a missing file would create it, so a
+/// database deleted elsewhere would come back empty.
+fn existing_duckdb_pool(
+    state: &AppState,
+    path: &Path,
+) -> Result<Arc<Pool<DuckdbConnectionManager>>, Error> {
+    if !state
+        .duckdb_connection_pool
+        .contains_key(&duckdb_pool_key(path))
+        && !path.exists()
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("Database not found: {}", path.display()),
+        )
+        .into());
+    }
+    get_duckdb_pool(state, path)
 }
 
 /// None identifies a legacy SQLite database; current databases share one pool.
@@ -796,26 +838,6 @@ fn query_games(
         }
     };
 
-    let columns = "
-            id,
-            event,
-            site,
-            strftime(utc_timestamp, '%Y.%m.%d') AS date,
-            strftime(utc_timestamp, '%H:%M:%S') AS time,
-            round,
-            fen,
-            white,
-            black,
-            white_rating,
-            black_rating,
-            white_title,
-            black_title,
-            result,
-            movedata,
-            annotations,
-            time_control,
-            ply_count";
-
     if query.position.is_some() && !query_options.skip_count && !pagination_sql.is_empty() {
         let sql = format!(
             "WITH matching AS MATERIALIZED (
@@ -824,7 +846,7 @@ fn query_games(
                 SELECT id, sort_key FROM matching
                 ORDER BY sort_key {direction}, id DESC {pagination_sql}
             )
-            SELECT {columns}, total
+            SELECT {GAME_SELECT_COLUMNS}, total
             FROM games JOIN page USING (id)
             RIGHT JOIN (SELECT COUNT(*) AS total FROM matching) ON TRUE
             ORDER BY sort_key {direction}, id DESC"
@@ -845,7 +867,7 @@ fn query_games(
         });
     }
 
-    let data_sql = format!("SELECT {columns} FROM games {where_sql} {order_sql} {pagination_sql};");
+    let data_sql = format!("SELECT {GAME_SELECT_COLUMNS} FROM games {where_sql} {order_sql} {pagination_sql};");
     let games = db
         .prepare(&data_sql)?
         .query_map([], parse_normalized_game)?
@@ -1724,6 +1746,21 @@ mod tests {
         get_or_create_database_pool(&state, &path, || panic!("Must reuse the open pool"))
             .unwrap()
             .unwrap();
+    }
+
+    #[test]
+    fn reading_a_missing_database_does_not_create_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("deleted.duckdb");
+        let state = AppState::default();
+        *state.aixchess_extension_path.lock().unwrap() =
+            Some("../aixchess.duckdb_extension".into());
+        assert!(existing_duckdb_pool(&state, &path).is_err());
+        assert!(!path.exists());
+
+        // Once open, the shared pool is used like any other.
+        get_duckdb_pool(&state, &path).unwrap();
+        assert!(existing_duckdb_pool(&state, &path).is_ok());
     }
 
     #[test]

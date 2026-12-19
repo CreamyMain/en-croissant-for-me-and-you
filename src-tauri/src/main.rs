@@ -68,7 +68,8 @@ use crate::{
     },
     fs::{download_file, file_exists, get_custom_dir, get_file_metadata},
     opening::{
-        get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_opening_name,
+        get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_learnable_openings,
+        search_opening_name,
     },
 };
 use std::sync::atomic::AtomicBool;
@@ -130,12 +131,14 @@ fn main() {
             get_best_moves,
             analyze_game,
             cancel_analysis,
+            engine::check::check_moves,
             stop_engine,
             kill_engine,
             kill_engines,
             get_engine_logs,
             memory_size,
             get_puzzle,
+            search_learnable_openings,
             search_opening_name,
             get_opening_from_fen,
             get_opening_from_fens,
@@ -166,6 +169,8 @@ fn main() {
             db::collection::export_collection,
             db::collection::copy_collection,
             db::collection::delete_collection,
+            db::gm::build_gm_database,
+            db::gm::famous_moves,
             authenticate,
             write_game,
             download_file,

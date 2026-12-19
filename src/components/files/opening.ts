@@ -21,13 +21,18 @@ export type Position = {
     card: Card;
 };
 
+/** The Start position itself is trained, but not the first move of a whole game. */
+function beforeStart(position: number[], start: number[]): boolean {
+    return isPrefix(position, start) && position.length < Math.max(start.length, 1);
+}
+
 export function buildFromTree(tree: TreeNode, color: "white" | "black", start: number[]) {
     const cards: Position[] = [];
     const iterator = treeIterator(tree);
     for (const item of iterator) {
         if (
             item.node.children.length === 0 ||
-            isPrefix(item.position, start) ||
+            beforeStart(item.position, start) ||
             !item.node.children[0].san ||
             cards.find((c) => c.fen === item.node.fen)
         ) {

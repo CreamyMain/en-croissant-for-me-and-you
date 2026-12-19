@@ -54,6 +54,8 @@ export interface TreeStoreState extends TreeState {
     appendMove: (args: { payload: Move; clock?: number }) => void;
 
     makeMoves: (args: { payload: string[]; mainline?: boolean; changeHeaders?: boolean }) => void;
+    /** Adds SAN lines from the first position, after any existing moves. */
+    addLines: (lines: string[][]) => void;
     deleteMove: (path?: number[]) => void;
     promoteVariation: (path: number[]) => void;
     promoteToMainline: (path: number[]) => void;
@@ -366,6 +368,15 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
                 }),
             ),
 
+        addLines: (lines) =>
+            set(
+                // An illegal move throws, which discards the whole draft.
+                produce((state: Draft<TreeStoreState>) => {
+                    for (const line of lines) {
+                        if (addLine(state.root, line)) state.dirty = true;
+                    }
+                }),
+            ),
         deleteMove: (path) =>
             set(
                 produce((state) => {
@@ -526,6 +537,32 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
 
     return createStore<TreeStoreState>()(stateCreator);
 };
+
+function addLine(root: TreeNode, line: string[]): boolean {
+    let node = root;
+    let added = false;
+    for (const san of line) {
+        let child = node.children.find((n) => n.san === san);
+        if (!child) {
+            const [pos] = positionFromFen(node.fen);
+            const move = pos && parseSan(pos, san);
+            if (!move) throw new Error(`Illegal move ${san} in ${line.join(" ")}`);
+            pos.play(move);
+            node.children.push(
+                createNode({
+                    fen: makeFen(pos.toSetup()),
+                    move,
+                    san,
+                    halfMoves: node.halfMoves + 1,
+                }),
+            );
+            child = node.children[node.children.length - 1];
+            added = true;
+        }
+        node = child;
+    }
+    return added;
+}
 
 function makeMove({
     state,
