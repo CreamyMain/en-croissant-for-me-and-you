@@ -6,15 +6,20 @@ import { makeFen } from "chessops/fen";
 import { parseSan } from "chessops/san";
 import { positionFromFen } from "@/utils/chessops";
 import {
+    checkOpening,
     commonStart,
     expandOpening,
     fixedMoves,
     type Lookup,
     type LookupResult,
+    type LearnPlan,
+    rejectedMoves,
     SIZES,
     startsForOpening,
+    unsoundPositions,
     withBackup,
 } from "@/utils/openingLearner";
+import { buildFromTree } from "@/components/files/opening";
 import { positionKey } from "@/utils/repertoire";
 import { createNode, defaultTree, type TreeNode } from "@/utils/treeReducer";
 
@@ -313,4 +318,135 @@ test("reads the repertoire's own first choice in each position", () => {
     add(e4, "e4 e5", "e5");
     expect(fixedMoves(root, "black")).toEqual(new Map([[keyAfter("e4"), "c6"]]));
     expect(fixedMoves(root, "white")).toEqual(new Map([[keyAfter(""), "e4"]]));
+});
+
+test("leaves positions answered outside the gap to their own place in the tree", async () => {
+    const plan = await caro(
+        {
+            "e4 c6": { d4: 60, Nc3: 40 },
+            "e4 c6 d4": { d5: 100 },
+            "e4 c6 Nc3": { d5: 100 },
+            "e4 c6 d4 d5": { e5: 100 },
+        },
+        { answeredElsewhere: new Set([keyAfter("e4 c6 d4")]) },
+    );
+    expect(plan.positions.map((p) => p.line.join(" "))).toEqual(["e4 c6 Nc3"]);
+    expect(plan.lines).toContainEqual(["e4", "c6", "d4"]);
+    expect(plan.replyCoverage).toBeCloseTo(1);
+});
+
+const caroTable: Table = {
+    "e4 c6": { d4: 100 },
+    "e4 c6 d4": { d5: 60, g6: 50, e6: 40 },
+    "e4 c6 d4 g6": { Nc3: 100 },
+    "e4 c6 d4 g6 Nc3": { Bg7: 100 },
+};
+const scores = (plan: LearnPlan, best: number, values: number[]) => [
+    { fen: plan.positions[0].fen, best, scores: values },
+];
+
+test("rejects moves more than 30 centipawns worse than the best", async () => {
+    const plan = await caro(caroTable);
+    const key = keyAfter("e4 c6 d4");
+    expect(rejectedMoves(plan, scores(plan, 10, [-20, -21, 10]))).toEqual(
+        new Map([[key, new Set(["g6"])]]),
+    );
+    expect(unsoundPositions(plan, scores(plan, 10, [-20, -21, 10]))).toEqual(new Set());
+});
+
+test("keeps the most played move, marked, when every candidate is worse", async () => {
+    const plan = await caro(caroTable);
+    const checks = scores(plan, 100, [0, 0, 0]);
+    expect(rejectedMoves(plan, checks)).toEqual(new Map());
+    expect(unsoundPositions(plan, checks)).toEqual(new Set([keyAfter("e4 c6 d4")]));
+});
+
+test("never rejects a move from the repertoire", async () => {
+    const plan = await caro(caroTable, { fixed: new Map([[keyAfter("e4 c6 d4"), "d5"]]) });
+    const checks = scores(plan, 100, [0, 100, 100]);
+    expect(rejectedMoves(plan, checks)).toEqual(new Map());
+    expect(unsoundPositions(plan, checks)).toEqual(new Set());
+});
+
+const expandCaro = (table = caroTable, extra = {}) => (rejected: Map<string, Set<string>>) =>
+    caro(table, { rejected, ...extra }) as Promise<LearnPlan>;
+
+test("rejecting a move checks only the positions that appear instead", async () => {
+    const check = vi.fn(async (positions: { fen: string; moves: string[] }[]) =>
+        positions.map(({ fen, moves }) => ({
+            fen,
+            best: 0,
+            scores: moves.map((uci) => (uci === "d7d5" ? -80 : 0)),
+        })),
+    );
+    const onPlan = vi.fn();
+    const result = await checkOpening({ expand: expandCaro(), check, onPlan });
+    expect(check.mock.calls.map(([positions]) => positions)).toEqual([
+        [{ fen: fenAfter("e4 c6 d4"), moves: ["d7d5", "g7g6", "e7e6"] }],
+        [{ fen: fenAfter("e4 c6 d4 g6 Nc3"), moves: ["f8g7"] }],
+    ]);
+    expect(onPlan.mock.calls[0][0].positions[0].move).toBe("d5");
+    expect(result.plan.positions.map((p) => p.move)).toEqual(["g6", "Bg7"]);
+    expect(result.status).toBe("checked");
+});
+
+test("positions already checked are not checked again for a new choice", async () => {
+    const checked = new Map();
+    const check = vi.fn(async (positions: { fen: string; moves: string[] }[]) =>
+        positions.map(({ fen, moves }) => ({ fen, best: 0, scores: moves.map(() => 0) })),
+    );
+    const onPlan = vi.fn();
+    await checkOpening({ expand: expandCaro(), check, onPlan, checked });
+    const choices = new Map([[keyAfter("e4 c6 d4"), "g6"]]);
+    const expand = expandCaro(caroTable, { choices });
+    const again = await checkOpening({ expand, check, onPlan, checked });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(check.mock.calls[1][0].map((p) => p.moves)).toEqual([["f8g7"]]);
+    expect(again.status).toBe("checked");
+});
+
+test("a failed or missing engine leaves the plan unchecked", async () => {
+    const onPlan = vi.fn();
+    const failed = await checkOpening({
+        expand: expandCaro(),
+        check: () => Promise.reject(new Error("no engine")),
+        onPlan,
+    });
+    expect(failed.status).toBe("unchecked");
+    expect(failed.plan.positions).toHaveLength(1);
+    const missing = await checkOpening({ expand: expandCaro(), check: null, onPlan });
+    expect(missing.status).toBe("unchecked");
+});
+
+test("a check finishing after the preview closed is discarded", async () => {
+    const controller = new AbortController();
+    const onPlan = vi.fn();
+    const check = async () => {
+        controller.abort();
+        return [];
+    };
+    await expect(
+        checkOpening({ expand: expandCaro(), check, onPlan, signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(onPlan).toHaveBeenCalledTimes(1);
+});
+
+test("training includes a Start position where it is the learner's move", async () => {
+    const { root } = defaultTree();
+    let node = root;
+    for (const line of ["e4", "e4 c5", "e4 c5 Nf3"]) {
+        const [pos] = positionFromFen(node.fen);
+        const san = line.split(" ").at(-1)!;
+        node.children.push(
+            createNode({
+                fen: fenAfter(line),
+                move: parseSan(pos!, san)!,
+                san,
+                halfMoves: node.halfMoves + 1,
+            }),
+        );
+        node = node.children[0];
+    }
+    expect(buildFromTree(root, "white", [0, 0]).map((c) => c.answer)).toEqual(["Nf3"]);
+    expect(buildFromTree(root, "white", []).map((c) => c.answer)).toEqual(["Nf3"]);
 });

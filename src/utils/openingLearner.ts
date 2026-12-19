@@ -1,7 +1,9 @@
-import type { Chess } from "chessops";
+import { type Chess, makeUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { parseSan } from "chessops/san";
+import type { CheckedPosition, CheckPosition } from "@/bindings";
 import { positionFromFen } from "./chessops";
+import { isPrefix } from "./misc";
 import { positionKey } from "./repertoire";
 import { type TreeNode, treeIterator } from "./treeReducer";
 
@@ -16,6 +18,9 @@ export const SIZES: Record<Size, { oneIn: number; lastMove: number }> = {
 
 /** Fewer games than this in a position is no longer theory. */
 export const MIN_GAMES = 20;
+/** A move may be this many centipawns worse than the engine's best. */
+const MAX_LOSS = 30;
+const MAX_CHECK_ROUNDS = 3;
 /** Only the most played moves are worth considering. */
 const MAX_CANDIDATES = 3;
 
@@ -64,6 +69,11 @@ function playLine(line: string[]): Chess {
     return position;
 }
 
+function uciOf(fen: string, san: string): string {
+    const [position] = positionFromFen(fen);
+    return makeUci(parseSan(position!, san)!);
+}
+
 const fenOf = (position: Chess) => makeFen(position.toSetup());
 const keyOf = (position: Chess) => positionKey(fenOf(position));
 
@@ -72,7 +82,8 @@ const keyOf = (position: Chess) => positionKey(fenOf(position));
  * moves are certain, and the opponent's are weighted by popularity.
  *
  * `fixed` holds moves already in the repertoire, `choices` the learner's picks
- * between close calls, and `rejected` moves the engine turned down.
+ * between close calls, and `rejected` moves the engine turned down. Lines stop
+ * on reaching a position in `answeredElsewhere`.
  */
 export async function expandOpening({
     starts,
@@ -82,6 +93,7 @@ export async function expandOpening({
     fixed = new Map(),
     choices = new Map(),
     rejected = new Map(),
+    answeredElsewhere = new Set(),
     signal,
 }: {
     starts: string[][];
@@ -91,6 +103,7 @@ export async function expandOpening({
     fixed?: Map<string, string>;
     choices?: Map<string, string>;
     rejected?: Map<string, Set<string>>;
+    answeredElsewhere?: Set<string>;
     signal?: AbortSignal;
 }): Promise<LearnPlan> {
     const { oneIn } = SIZES[size];
@@ -106,7 +119,12 @@ export async function expandOpening({
         levels.set(line.length, level);
         const known = level.get(key);
         if (known) known.reach += reach;
-        if (known || positions.has(key) || opponent.has(key)) {
+        if (
+            known ||
+            positions.has(key) ||
+            opponent.has(key) ||
+            answeredElsewhere.has(key)
+        ) {
             joins.push({ line, key, mine: position.turn === color });
         } else {
             level.set(key, { position, line, reach, sideLine });
@@ -219,7 +237,7 @@ export async function expandOpening({
         });
     }
 
-    const answered = (key: string) => positions.has(key) || fixed.has(key);
+    const answered = (key: string) => positions.has(key) || fixed.has(key) || answeredElsewhere.has(key);
     const learned = [...positions.values()];
     const lines = [
         ...learned.map((p) => [...p.line, p.move]),
@@ -251,6 +269,104 @@ export async function expandOpening({
         lines: lines.filter((line) => !extended.has(line.join(" "))),
         replyCoverage: reached > 0 ? known / reached : 0,
     };
+}
+
+function worseCandidates(position: MyPosition, check: CheckedPosition): string[] {
+    return position.candidates
+        .filter((_, index) => check.best - check.scores[index] > MAX_LOSS)
+        .map((candidate) => candidate.san);
+}
+
+function judge(plan: LearnPlan, checks: CheckedPosition[]) {
+    const byKey = new Map(plan.positions.map((p) => [p.key, p]));
+    return checks.flatMap((check) => {
+        const position = byKey.get(positionKey(check.fen));
+        if (!position || position.fromRepertoire || position.candidates.length === 0) return [];
+        const worse = worseCandidates(position, check);
+        const unsound = worse.length === position.candidates.length;
+        return [{ key: position.key, rejected: new Set(unsound ? [] : worse), unsound }];
+    });
+}
+
+/** Candidates the engine turns down. `checks` score the plan's candidates, in order. */
+export function rejectedMoves(
+    plan: LearnPlan,
+    checks: CheckedPosition[],
+): Map<string, Set<string>> {
+    return new Map(
+        judge(plan, checks)
+            .filter((verdict) => verdict.rejected.size > 0)
+            .map((verdict) => [verdict.key, verdict.rejected]),
+    );
+}
+
+/** Positions where the engine dislikes every candidate, so the most played is kept. */
+export function unsoundPositions(plan: LearnPlan, checks: CheckedPosition[]): Set<string> {
+    return new Set(
+        judge(plan, checks)
+            .filter((verdict) => verdict.unsound)
+            .map((verdict) => verdict.key),
+    );
+}
+
+export type Verdicts = Map<string, { rejected: Set<string>; unsound: boolean }>;
+export type CheckStatus = "checked" | "partly" | "unchecked";
+
+/**
+ * Expands an opening and replaces moves the engine turns down, until every move
+ * has been checked. `onPlan` gets each plan before its check finishes. Verdicts
+ * are kept in `checked`, so a later run only checks what is new.
+ */
+export async function checkOpening({
+    expand,
+    check,
+    onPlan,
+    checked = new Map(),
+    signal,
+}: {
+    expand: (rejected: Map<string, Set<string>>) => Promise<LearnPlan>;
+    check: ((positions: CheckPosition[]) => Promise<CheckedPosition[]>) | null;
+    onPlan: (plan: LearnPlan) => void;
+    checked?: Verdicts;
+    signal?: AbortSignal;
+}): Promise<{ plan: LearnPlan; status: CheckStatus; unsound: Set<string> }> {
+    for (let round = 0; ; round++) {
+        const plan = await expand(
+            new Map([...checked].map(([key, { rejected }]) => [key, rejected])),
+        );
+        signal?.throwIfAborted();
+        onPlan(plan);
+
+        const result = (status: CheckStatus) => ({
+            plan,
+            status,
+            unsound: new Set([...checked].filter(([, v]) => v.unsound).map(([key]) => key)),
+        });
+        const unchecked = plan.positions.filter(
+            (p) => !p.fromRepertoire && p.candidates.length > 0 && !checked.has(p.key),
+        );
+        if (unchecked.length === 0) return result("checked");
+        const incomplete = checked.size > 0 ? "partly" : "unchecked";
+        if (!check || round === MAX_CHECK_ROUNDS) return result(incomplete);
+
+        let checks: CheckedPosition[];
+        try {
+            checks = await check(
+                unchecked.map(({ fen, candidates }) => ({
+                    fen,
+                    moves: candidates.map(({ san }) => uciOf(fen, san)),
+                })),
+            );
+        } catch (error) {
+            signal?.throwIfAborted();
+            console.error("Engine check failed", error);
+            return result(incomplete);
+        }
+        signal?.throwIfAborted();
+        for (const { key, rejected, unsound } of judge(plan, checks)) {
+            checked.set(key, { rejected, unsound });
+        }
+    }
 }
 
 /**
@@ -290,17 +406,30 @@ export function startsForOpening(name: string, pgn: string): string[][] {
     return [pgn.split(/\s+/).filter((token) => token && !/^\d+\./.test(token))];
 }
 
+/** The position after each move of a line. */
+export function lineFens(line: string[]): string[] {
+    return line.map((_, ply) => fenOf(playLine(line.slice(0, ply + 1))));
+}
+
 export function commonStart(starts: string[][]): string[] {
     const [first = [], ...rest] = starts;
     const end = first.findIndex((san, ply) => rest.some((line) => line[ply] !== san));
     return end === -1 ? first : first.slice(0, end);
 }
 
-/** The move the repertoire already teaches in each of the learner's positions. */
-export function fixedMoves(root: TreeNode, color: "white" | "black"): Map<string, string> {
+/**
+ * The move the repertoire already teaches in each of the learner's positions,
+ * leaving out the part of the tree below `except`.
+ */
+export function fixedMoves(
+    root: TreeNode,
+    color: "white" | "black",
+    except?: number[],
+): Map<string, string> {
     const moves = new Map<string, string>();
     const turn = color === "white" ? "w" : "b";
-    for (const { node } of treeIterator(root)) {
+    for (const { node, position } of treeIterator(root)) {
+        if (except && isPrefix(except, position)) continue;
         const key = positionKey(node.fen);
         const san = node.children[0]?.san;
         if (san && node.fen.split(" ")[1] === turn && !moves.has(key)) moves.set(key, san);

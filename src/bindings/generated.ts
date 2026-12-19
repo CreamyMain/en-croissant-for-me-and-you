@@ -45,6 +45,18 @@ async cancelAnalysis(id: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Compares candidate moves with the engine's best in many positions.
+ * `cancel_analysis` with the same id stops it.
+ */
+async checkMoves(id: string, engine: string, positions: CheckPosition[]) : Promise<Result<CheckedPosition[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_moves", { id, engine, positions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async stopEngine(engine: string, tab: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("stop_engine", { engine, tab }) };
@@ -323,6 +335,28 @@ async deleteCollection(file: string, ids: number[]) : Promise<Result<bigint, str
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Copies the strong, recent, slow games of a database into a new one.
+ */
+async buildGmDatabase(source: string, destination: string) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("build_gm_database", { source, destination }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What a few famous players chose in a position, with games to study.
+ */
+async famousMoves(file: string, fen: string) : Promise<Result<FamousMoves, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("famous_moves", { file, fen }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async authenticate(username: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("authenticate", { username }) };
@@ -531,6 +565,11 @@ progressEvent: "progress-event"
 export type AnalysisOptions = { fen: string; moves: string[]; annotateNovelties: boolean; referenceDb: string | null; reversed: boolean }
 export type BestMoves = { nodes: number; depth: number; score: Score; uciMoves: string[]; sanMoves: string[]; multipv: number; nps: number }
 export type BestMovesPayload = { bestLines: BestMoves[]; engine: string; tab: string; fen: string; moves: string[]; progress: number }
+export type CheckPosition = { fen: string; moves: string[] }
+/**
+ * Centipawns for the side to move. `scores` matches the requested moves.
+ */
+export type CheckedPosition = { fen: string; best: number; scores: number[] }
 export type ClockUpdateEvent = { gameId: string; whiteTime: bigint | null; blackTime: bigint | null }
 export type DatabaseInfo = { needs_conversion: boolean; title: string; description: string; player_count: number; event_count: number; game_count: number; storage_size: bigint; filename: string }
 export type DatabaseProgress = { id: string; progress: number }
@@ -540,6 +579,8 @@ export type EngineLog = { type: "gui"; value: string } | { type: "engine"; value
 export type EngineOption = { name: string; value: string }
 export type EngineOptions = { fen: string; moves: string[]; extraOptions: EngineOption[] }
 export type Event = { name: string | null; games_count: number }
+export type FamousMove = { player: string; san: string; total: number }
+export type FamousMoves = { moves: FamousMove[]; games: NormalizedGame[] }
 export type FileMetadata = { last_modified: number }
 export type GameConfig = { white: PlayerConfig; black: PlayerConfig; whiteTimeControl: TimeControl | null; blackTimeControl: TimeControl | null; initialFen: string | null; initialMoves?: string[]; openingBook: OpeningBookConfig | null }
 export type GameEndReason = "checkmate" | "timeout" | "resignation" | "abandonment"
