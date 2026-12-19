@@ -16,6 +16,23 @@ export type PositionMove = {
     childIndex: number;
 };
 
+/** A position without its move counters, so transpositions compare equal. */
+export function positionKey(fen: string): string {
+    return fen.split(" ").slice(0, 4).join(" ");
+}
+
+/** The first node that continues from each position in the tree. */
+function expandedNodes(root: TreeNode): Map<string, { node: TreeNode; path: number[] }> {
+    const expanded = new Map<string, { node: TreeNode; path: number[] }>();
+    for (const { node, position } of treeIterator(root)) {
+        const key = positionKey(node.fen);
+        if (node.children.length > 0 && !expanded.has(key)) {
+            expanded.set(key, { node, path: position });
+        }
+    }
+    return expanded;
+}
+
 export async function computeTreeCoverage(
     root: TreeNode,
     userColor: "white" | "black",
@@ -32,64 +49,65 @@ export async function computeTreeCoverage(
     const coverageMap = new Map<string, number>();
     const gamesMap = new Map<string, number>();
     const missingGamesMap = new Map<string, number>();
-    const fenCoverageCache = new Map<string, Promise<number>>();
-    const fenMissingCache = new Map<string, number>();
+    const expanded = expandedNodes(root);
+    const answered = new Map<string, { coverage: number; missing: number }>();
+    const inProgress = new Set<string>();
 
     async function getDbMoves(
         fen: string,
     ): Promise<{ moves: { move: string; games: number }[]; total: number }> {
         signal?.throwIfAborted();
-        try {
-            const [openings] = await searchPosition(
-                {
-                    path: dbPath,
-                    position: { fen, type_: "exact" },
-                },
-                "coverage-calc",
-            );
-            signal?.throwIfAborted();
+        // A failed lookup must reject: treating it as "no games" would report
+        // the position as fully covered.
+        const [openings] = await searchPosition(
+            {
+                path: dbPath,
+                position: { fen, type_: "exact" },
+            },
+            "coverage-calc",
+        );
+        signal?.throwIfAborted();
 
-            const summary = openings.find((op) => op.move === "*");
-            const moves = openings
-                .filter((op) => op.move !== "*")
-                .map((op) => ({
-                    move: op.move,
-                    games: op.total,
-                }));
+        const moves = openings
+            .filter((op) => op.move !== "*")
+            .map((op) => ({
+                move: op.move,
+                games: op.total,
+            }));
+        const gamesEndingHere = openings.find((op) => op.move === "*")?.total ?? 0;
+        const total = moves.reduce((acc, m) => acc + m.games, gamesEndingHere);
 
-            const gamesEndingHere = summary?.total ?? 0;
-
-            const gamesContinuing = moves.reduce((acc, m) => acc + m.games, 0);
-
-            const total = gamesEndingHere + gamesContinuing;
-
-            return { moves, total };
-        } catch {
-            signal?.throwIfAborted();
-            return { moves: [], total: 0 };
-        }
+        return { moves, total };
     }
 
     async function compute(node: TreeNode, path: number[]): Promise<number> {
         signal?.throwIfAborted();
-        const pathKey = path.join(",");
+        const key = positionKey(node.fen);
 
-        if (node.children.length === 0 && fenCoverageCache.has(node.fen)) {
-            const transpositionCoverage = await fenCoverageCache.get(node.fen)!;
-            coverageMap.set(pathKey, transpositionCoverage);
-            const { total: totalGames } = await getDbMoves(node.fen);
-            gamesMap.set(pathKey, totalGames);
-            missingGamesMap.set(pathKey, fenMissingCache.get(node.fen) ?? 0);
-            return transpositionCoverage;
+        if (node.children.length === 0) {
+            // The same position may be answered elsewhere. One that is still
+            // being computed is a repetition, so it counts as unanswered.
+            const elsewhere = expanded.get(key);
+            if (elsewhere && !inProgress.has(key)) {
+                if (!answered.has(key)) await compute(elsewhere.node, elsewhere.path);
+                const { coverage, missing } = answered.get(key)!;
+                const pathKey = path.join(",");
+                coverageMap.set(pathKey, coverage);
+                gamesMap.set(pathKey, (await getDbMoves(node.fen)).total);
+                missingGamesMap.set(pathKey, missing);
+                return coverage;
+            }
+            return computeNode(node, path);
         }
 
-        if (node.children.length > 0 && !fenCoverageCache.has(node.fen)) {
-            const promise = computeNode(node, path);
-            fenCoverageCache.set(node.fen, promise);
-            return promise;
+        const nested = inProgress.has(key);
+        inProgress.add(key);
+        const coverage = await computeNode(node, path);
+        if (!nested) inProgress.delete(key);
+        if (!answered.has(key)) {
+            answered.set(key, { coverage, missing: missingGamesMap.get(path.join(",")) ?? 0 });
         }
-
-        return computeNode(node, path);
+        return coverage;
     }
 
     async function computeNode(node: TreeNode, path: number[]): Promise<number> {
@@ -101,7 +119,6 @@ export async function computeTreeCoverage(
         if (totalGames < minGames) {
             coverageMap.set(pathKey, 1);
             missingGamesMap.set(pathKey, 0);
-            fenMissingCache.set(node.fen, 0);
             return 1;
         }
 
@@ -115,7 +132,6 @@ export async function computeTreeCoverage(
                     .filter((m) => m.games >= minGames)
                     .reduce((max, m) => Math.max(max, m.games), 0);
                 missingGamesMap.set(pathKey, maxMissing);
-                fenMissingCache.set(node.fen, maxMissing);
                 return partialCoverage;
             }
             const significantMoves = dbMoves.filter((m) => m.games >= minGames);
@@ -124,7 +140,6 @@ export async function computeTreeCoverage(
             if (significantTotal === 0) {
                 coverageMap.set(pathKey, 1);
                 missingGamesMap.set(pathKey, 0);
-                fenMissingCache.set(node.fen, 0);
                 return 1;
             }
 
@@ -147,19 +162,16 @@ export async function computeTreeCoverage(
             }
             coverageMap.set(pathKey, coverage);
             missingGamesMap.set(pathKey, maxMissingChildGames);
-            fenMissingCache.set(node.fen, maxMissingChildGames);
             return coverage;
         }
         if (node.children.length === 0) {
             coverageMap.set(pathKey, 0);
             missingGamesMap.set(pathKey, totalGames);
-            fenMissingCache.set(node.fen, totalGames);
             return 0;
         }
         const childCoverage = await compute(node.children[0], [...path, 0]);
         coverageMap.set(pathKey, childCoverage);
         missingGamesMap.set(pathKey, 0);
-        fenMissingCache.set(node.fen, 0);
         return childCoverage;
     }
 
@@ -177,6 +189,7 @@ export function findNextGap(
     minGames: number,
 ): number[] | null {
     const userParity = userColor === "white" ? 0 : 1;
+    const expanded = expandedNodes(root);
     const startNode = getNodeAtPath(root, startPath);
 
     function findNextInSubtree(node: TreeNode, path: number[]): number[] | null {
@@ -187,6 +200,7 @@ export function findNextGap(
         if (coverage >= 1 || games < minGames) {
             return null;
         }
+        if (node.children.length === 0 && expanded.has(positionKey(node.fen))) return null;
 
         const isUserTurn = node.halfMoves % 2 === userParity;
 
@@ -221,6 +235,7 @@ export function findBiggestGap(
     startPath: number[] = [],
 ): number[] | null {
     const userParity = userColor === "white" ? 0 : 1;
+    const expanded = expandedNodes(root);
     const startNode = getNodeAtPath(root, startPath);
 
     let maxMissing = -1;
@@ -235,6 +250,7 @@ export function findBiggestGap(
         if (coverage >= 1 || games < minGames) {
             return false;
         }
+        if (node.children.length === 0 && expanded.has(positionKey(node.fen))) return false;
 
         const isUserTurn = node.halfMoves % 2 === userParity;
 

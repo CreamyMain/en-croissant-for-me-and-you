@@ -71,6 +71,9 @@ function RepertoireInfo() {
 
   const [rawOpenings, setRawOpenings] = useState<Opening[]>([]);
   const [loading, setLoading] = useState(false);
+  const [movesFailed, setMovesFailed] = useState(false);
+  const [coverageFailed, setCoverageFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const currentFenRef = useRef(currentNode.fen);
   currentFenRef.current = currentNode.fen;
@@ -78,11 +81,13 @@ function RepertoireInfo() {
   useEffect(() => {
     if (!referenceDb) {
       setRawOpenings([]);
+      setMovesFailed(false);
       return;
     }
 
     const queryFen = currentNode.fen;
     setLoading(true);
+    setMovesFailed(false);
 
     searchPosition(
       {
@@ -99,9 +104,10 @@ function RepertoireInfo() {
       .catch(() => {
         if (queryFen !== currentFenRef.current) return;
         setRawOpenings([]);
+        setMovesFailed(true);
         setLoading(false);
       });
-  }, [currentNode.fen, referenceDb]);
+  }, [currentNode.fen, referenceDb, attempt]);
 
   const [coverageMap, setCoverageMap] = useState<Map<string, number>>(new Map());
   const [gamesMap, setGamesMap] = useState<Map<string, number>>(new Map());
@@ -121,10 +127,12 @@ function RepertoireInfo() {
       setGamesMap(new Map());
       setMissingGamesMap(new Map());
       setCoverageLoading(false);
+      setCoverageFailed(false);
       return;
     }
     const controller = new AbortController();
     setCoverageLoading(true);
+    setCoverageFailed(false);
     computeTreeCoverage(root, orientation, referenceDb, minGames, startPath, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -133,13 +141,18 @@ function RepertoireInfo() {
         setMissingGamesMap(result.missingGamesMap);
       })
       .catch((error) => {
-        if (!controller.signal.aborted) console.error("Coverage calculation failed", error);
+        if (controller.signal.aborted) return;
+        console.error("Coverage calculation failed", error);
+        setCoverageMap(new Map());
+        setGamesMap(new Map());
+        setMissingGamesMap(new Map());
+        setCoverageFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setCoverageLoading(false);
       });
     return () => controller.abort();
-  }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames]);
+  }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames, attempt]);
 
   const positionMoves = useMemo(() => {
     const total = rawOpenings.reduce((acc, op) => acc + op.total, 0);
@@ -326,6 +339,17 @@ function RepertoireInfo() {
         </Paper>
       )}
 
+      {(movesFailed || coverageFailed) && (
+        <Alert color="red" icon={<IconInfoCircle />} my="sm">
+          <Stack gap="xs" align="start">
+            <Text fz="sm">{t("Board.Practice.Build.LookupFailed")}</Text>
+            <Button size="xs" variant="light" color="red" onClick={() => setAttempt((n) => n + 1)}>
+              {t("Board.Practice.Build.Retry")}
+            </Button>
+          </Stack>
+        </Alert>
+      )}
+
       {loading ? (
         <Stack align="center" justify="center" style={{ flex: 1 }} py="xl">
           <Loader size="sm" />
@@ -341,6 +365,7 @@ function RepertoireInfo() {
           positionMoves={positionMoves}
           coverageMap={coverageMap}
           coverageLoading={coverageLoading}
+          failed={movesFailed || coverageFailed}
           root={root}
           nextGap={nextGap}
           biggestGap={biggestGap}
@@ -385,6 +410,7 @@ function MovesView({
   positionMoves,
   coverageMap,
   coverageLoading,
+  failed,
   root,
   nextGap,
   biggestGap,
@@ -399,6 +425,7 @@ function MovesView({
   positionMoves: PositionMove[];
   coverageMap: Map<string, number>;
   coverageLoading: boolean;
+  failed: boolean;
   root: TreeNode;
   nextGap: number[] | null;
   biggestGap: number[] | null;
@@ -456,6 +483,7 @@ function MovesView({
     : t("Board.Practice.Build.OpponentMoves");
 
   if (positionMoves.length === 0 && !hasResponses) {
+    if (failed) return <Box style={{ flex: 1 }} />;
     return (
       <ScrollArea style={{ flex: 1 }} pt="sm">
         <Stack gap="md">
@@ -620,7 +648,7 @@ function MovesView({
             ))}
         </Stack>
 
-        {coverageLoading ? (
+        {failed ? null : coverageLoading ? (
           <>
             <Divider />
             <Group justify="center" py="sm" gap="xs">
