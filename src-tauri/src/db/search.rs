@@ -87,7 +87,7 @@ fn map_wanted_result_filter(value: &str) -> Option<&'static str> {
     }
 }
 
-fn uci_to_san(uci_move: &str, position: &Chess) -> String {
+pub(super) fn uci_to_san(uci_move: &str, position: &Chess) -> String {
     if uci_move == "*" {
         return uci_move.to_string();
     }
@@ -256,7 +256,7 @@ fn position_filters(query: &GameQuery) -> String {
     }
 }
 
-fn reference_position(fen: &str) -> Result<Chess, Error> {
+pub(super) fn reference_position(fen: &str) -> Result<Chess, Error> {
     let setup = Fen::from_ascii(fen.as_bytes())?.into_setup();
     let castling_mode = CastlingMode::detect(&setup);
     Ok(setup.position(castling_mode)?)

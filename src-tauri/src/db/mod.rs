@@ -1,5 +1,6 @@
 mod annotations;
 pub mod collection;
+pub mod gm;
 mod legacy;
 mod legacy_encoding;
 mod models;
@@ -53,6 +54,27 @@ const GAME_COLUMNS: &[&str] = &[
     "movedata",
     "annotations",
 ];
+
+/// The columns `parse_normalized_game` reads.
+const GAME_SELECT_COLUMNS: &str = "
+            id,
+            event,
+            site,
+            strftime(utc_timestamp, '%Y.%m.%d') AS date,
+            strftime(utc_timestamp, '%H:%M:%S') AS time,
+            round,
+            fen,
+            white,
+            black,
+            white_rating,
+            black_rating,
+            white_title,
+            black_title,
+            result,
+            movedata,
+            annotations,
+            time_control,
+            ply_count";
 
 fn game_appender(db: &Connection) -> duckdb::Result<duckdb::Appender<'_>> {
     db.appender_with_columns("games", GAME_COLUMNS)
@@ -796,26 +818,6 @@ fn query_games(
         }
     };
 
-    let columns = "
-            id,
-            event,
-            site,
-            strftime(utc_timestamp, '%Y.%m.%d') AS date,
-            strftime(utc_timestamp, '%H:%M:%S') AS time,
-            round,
-            fen,
-            white,
-            black,
-            white_rating,
-            black_rating,
-            white_title,
-            black_title,
-            result,
-            movedata,
-            annotations,
-            time_control,
-            ply_count";
-
     if query.position.is_some() && !query_options.skip_count && !pagination_sql.is_empty() {
         let sql = format!(
             "WITH matching AS MATERIALIZED (
@@ -824,7 +826,7 @@ fn query_games(
                 SELECT id, sort_key FROM matching
                 ORDER BY sort_key {direction}, id DESC {pagination_sql}
             )
-            SELECT {columns}, total
+            SELECT {GAME_SELECT_COLUMNS}, total
             FROM games JOIN page USING (id)
             RIGHT JOIN (SELECT COUNT(*) AS total FROM matching) ON TRUE
             ORDER BY sort_key {direction}, id DESC"
@@ -845,7 +847,7 @@ fn query_games(
         });
     }
 
-    let data_sql = format!("SELECT {columns} FROM games {where_sql} {order_sql} {pagination_sql};");
+    let data_sql = format!("SELECT {GAME_SELECT_COLUMNS} FROM games {where_sql} {order_sql} {pagination_sql};");
     let games = db
         .prepare(&data_sql)?
         .query_map([], parse_normalized_game)?

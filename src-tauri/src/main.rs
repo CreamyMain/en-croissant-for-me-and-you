@@ -165,6 +165,8 @@ fn main() {
             db::collection::export_collection,
             db::collection::copy_collection,
             db::collection::delete_collection,
+            db::gm::build_gm_database,
+            db::gm::famous_moves,
             authenticate,
             write_game,
             download_file,

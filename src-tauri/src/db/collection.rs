@@ -161,30 +161,41 @@ pub async fn copy_collection(
     let source_pool = get_duckdb_pool(&state, &file)?;
     let source = source_pool.get()?;
     if create {
-        // Build privately and publish only after the transaction succeeds. The
-        // temporary directory also cleans up failed databases and WAL files.
-        let temporary = tempfile::tempdir_in(destination.parent().unwrap_or(Path::new(".")))?;
-        let path = temporary.path().join("collection.duckdb");
-        let count = {
-            let mut target = Connection::open(&path)?;
-            copy_ids(&source, &mut target, &ids, true)?
-        };
-        // create_new prevents replacing a file created since the dialog opened.
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&destination)?;
-        if let Err(error) = std::io::copy(&mut File::open(path)?, &mut output) {
-            drop(output);
-            let _ = remove_file(&destination);
-            return Err(error.into());
-        }
-        return Ok(count);
+        return create_from_ids(&source, &destination, &ids);
     }
     let target_pool = get_duckdb_pool(&state, &destination)?;
     let mut target = target_pool.get()?;
     let count = copy_ids(&source, &mut target, &ids, create)?;
     let _invalidate = DatabaseCacheInvalidation::new(&state, &destination);
+    Ok(count)
+}
+
+pub(super) fn create_from_ids(
+    source: &Connection,
+    destination: &Path,
+    ids: &[i32],
+) -> Result<usize, Error> {
+    if ids.is_empty() {
+        return Err(std::io::Error::other("No games matched, so no database was created.").into());
+    }
+    // Build privately and publish only after the transaction succeeds. The
+    // temporary directory also cleans up failed databases and WAL files.
+    let temporary = tempfile::tempdir_in(destination.parent().unwrap_or(Path::new(".")))?;
+    let path = temporary.path().join("collection.duckdb");
+    let count = {
+        let mut target = Connection::open(&path)?;
+        copy_ids(source, &mut target, ids, true)?
+    };
+    // create_new prevents replacing a file created since the dialog opened.
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    if let Err(error) = std::io::copy(&mut File::open(path)?, &mut output) {
+        drop(output);
+        let _ = remove_file(destination);
+        return Err(error.into());
+    }
     Ok(count)
 }
 
