@@ -128,6 +128,7 @@ function Board({
   const setHeaders = useStore(store, (s) => s.setHeaders);
   const clearShapes = useStore(store, (s) => s.clearShapes);
   const setShapes = useStore(store, (s) => s.setShapes);
+  const practiceShapes = useStore(store, (s) => s.practiceShapes);
   const setFen = useStore(store, (s) => s.setFen);
 
   const [pos, error] = positionFromFen(currentNode.fen);
@@ -319,6 +320,9 @@ function Board({
   const awaitingMove = practicing && practiceState.phase === "waiting";
   if (!awaitingMove && currentNode.shapes.length > 0) {
     shapes = shapes.concat(currentNode.shapes);
+  }
+  if (practiceShapes) {
+    shapes = shapes.concat(practiceShapes);
   }
 
   const hasClock =
